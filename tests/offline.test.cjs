@@ -21,7 +21,7 @@ async function lifecycle(name){let result;listeners[name]({waitUntil:p=>{result=
 async function offlineFetch(relative,mode='same-origin'){let response;listeners.fetch({request:{url:key(relative),method:'GET',mode},respondWith:p=>{response=p}});return response;}
 (async()=>{
  await lifecycle('install');await lifecycle('activate');
- assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v13.3']);
+ assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v14.1']);
  for(const [folder,names] of [['calendar',['sukuna','gojo','nobara','itadori']],['day-art',['sukuna','gojo','nobara','megumi']]])for(const name of names){
   const file='assets/'+folder+'/'+name+'.webp',response=await offlineFetch(file);
   assert(Buffer.isBuffer(response),file+' must be returned from cache');
@@ -29,6 +29,7 @@ async function offlineFetch(relative,mode='same-origin'){let response;listeners.
   assert.deepEqual(response,fs.readFileSync(path.join(root,file)));
  }
  for(const name of ['index.html','app.js','home.js','style.css'])assert(Buffer.isBuffer(await offlineFetch(name)));
+ assert.equal(await offlineFetch('/api/session'),undefined);assert.equal(await offlineFetch('/api/health','navigate'),undefined);
  assert.deepEqual(await offlineFetch('unknown-page','navigate'),fs.readFileSync(path.join(root,'index.html')));
  console.log('PASS: offline install, precache all eight WebP files, old cache cleanup, nested deployment paths and offline navigation.');
 })().catch(err=>{console.error(err);process.exit(1)});

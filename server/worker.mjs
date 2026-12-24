@@ -1,0 +1,60 @@
+import { lookupSession, revokeSession, clearSessionCookie, readSessionCookie } from './accounts.mjs';
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {status, headers: {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store, private',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    'Vary': 'Cookie',
+    ...extra
+  }});
+}
+const methodError = allowed => json({error: 'method_not_allowed'}, 405, {Allow: allowed});
+const localMode = {authenticated: false, availableProviders: [], syncAvailable: false};
+
+async function api(request, env, url) {
+  // Requests from providers are not supported until the verified callback routes
+  // in PR 14.2. Browser JSON routes accept same-origin requests only.
+  const origin = request.headers.get('Origin');
+  const site = request.headers.get('Sec-Fetch-Site');
+  if ((origin && origin !== url.origin) || (site && site !== 'same-origin' && site !== 'none')) {
+    return json({error: 'origin_not_allowed'}, 403);
+  }
+  if (url.pathname === '/api/health') {
+    if (request.method !== 'GET') return methodError('GET');
+    // Verify that all required tables exist; no user records are returned.
+    await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
+    await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
+    await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
+    return json({ok: true, stage: '14.1', authentication: 'not_configured', syncAvailable: false});
+  }
+  if (url.pathname === '/api/session') {
+    if (request.method !== 'GET') return methodError('GET');
+    const account = await lookupSession(env.DB, request);
+    return account
+      ? json({...localMode, authenticated: true, account})
+      : json(localMode, 200, readSessionCookie(request) ? {'Set-Cookie': clearSessionCookie()} : {});
+  }
+  if (url.pathname === '/api/logout') {
+    if (request.method !== 'POST') return methodError('POST');
+    if (origin !== url.origin) return json({error: 'origin_required'},403);
+    await revokeSession(env.DB, request);
+    return json(localMode,200,{'Set-Cookie':clearSessionCookie()});
+  }
+  // No public route creates accounts, accepts identities or uploads diary data.
+  return json({error: 'not_found'}, 404);
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    try { return await api(request, env, url); }
+    catch {
+      // Never expose SQL details, provider tokens, or request contents.
+      return json({error:'service_unavailable'},503);
+    }
+  }
+};
