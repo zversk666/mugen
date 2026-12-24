@@ -186,10 +186,29 @@ function mugenStatistics(data,months=3,today=mugenDay()){
  return {begin,end,cycles,rows,starts:starts.filter(n=>n>=begin),bleeding:bleeding.size,mean:average(cycles.map(c=>c.length)),pain:average(pain),symptoms:[...symptoms].sort((a,b)=>b[1]-a[1]),moods:[...moods].sort((a,b)=>b[1]-a[1])};
 }
 let statsMonths=3,statsTab=0;
+function mugenTenShadows(header){
+ if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof header.addEventListener!=='function')return;
+ const title=header.querySelector('h2');if(!title)return;
+ const allowed=()=>{const a=storage.read()?.appearance||{};return a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+ if(!allowed())return;
+ let timer=null,origin=null,active=false;
+ const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
+ function play(){cancel();if(active||!header.isConnected||!allowed())return;active=true;const effect=mugenNode('span','ten-shadows-effect');effect.setAttribute('aria-hidden','true');effect.dataset.level=storage.read()?.appearance?.motion||'normal';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 300 140');
+ const dog=(x,flip,fill,stroke,eye)=>'<g transform="translate('+x+' 0) scale('+flip+' 1)"><path d="M8 106 L18 84 8 68 0 52 15 62 26 78 43 65 58 62 68 45 67 19 82 37 95 17 96 48 109 59 121 62 117 71 103 76 94 72 83 89 87 108 78 108 71 90 55 88 47 108 38 108 40 85 29 90 23 108 Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5" stroke-linejoin="round"/><path d="M83 47 L92 53 83 58 76 53 Z" fill="#b53a55"/><path d="M97 57 L105 59 98 62 Z" fill="'+eye+'"/><path d="M67 65 L75 78 83 66" fill="none" stroke="'+stroke+'" opacity=".65"/></g>';
+ svg.innerHTML='<ellipse class="shadow-pool" cx="150" cy="111" rx="136" ry="20" fill="#08050e" stroke="#9c70ed" stroke-width="2"/><g class="shadow-dogs">'+dog(13,1,'#e6e2ef','#b9a7e4','#45263f')+dog(287,-1,'#16111f','#9d83cb','#f5eaff')+'</g><g class="shadow-mist" fill="none" stroke="#9367df" stroke-width="2"><path d="M15 111 Q55 78 100 111 T185 111 T285 111"/><path d="M30 118 Q80 96 140 118 T270 118"/></g>';
+ effect.append(svg);header.append(effect);setTimeout(()=>{effect.remove();active=false},1850)}
+ title.tabIndex=0;title.setAttribute('role','button');title.setAttribute('aria-label','Десять теней. Удерживай для призыва.');
+ title.addEventListener('pointerdown',e=>{cancel();if(!e.isPrimary||e.button!==0||!allowed())return;origin=[e.clientX,e.clientY];timer=setTimeout(play,1000)});
+ title.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel()});
+ for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])title.addEventListener(name,cancel);
+ title.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
+ title.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat&&allowed()){e.preventDefault();play()}});
+}
 function renderMugenStatistics(root){
  root.classList.add('home-dashboard','stats-dashboard');root.style.setProperty('--phase','#bba0ff');
  const s=mugenStatistics(storage.read()||{},statsMonths),fmt=n=>n===null?'—':Number(n.toFixed(1)).toLocaleString('ru-RU');
- const header=mugenNode('section','card stats-header');header.append(mugenNode('h2','','Десять теней'),mugenNode('p','home-muted','Статистика по сохранённым данным'));root.append(header);
+ const header=mugenNode('section','card stats-header');header.append(mugenNode('h2','','Десять теней'),mugenNode('p','home-muted','Статистика по сохранённым данным'));root.append(header);mugenTenShadows(header);
  function controls(options,current,action){const row=mugenNode('div','stats-controls');options.forEach(([value,label])=>{const b=mugenButton(label,()=>{action(value);show(3)});b.setAttribute('aria-pressed',String(value===current));row.append(b)});root.append(row)}
  controls([[1,'1 месяц'],[3,'3 месяца'],[6,'6 месяцев']],statsMonths,v=>statsMonths=v);
  controls([[0,'Обзор'],[1,'Циклы'],[2,'Симптомы'],[3,'Настроение']],statsTab,v=>statsTab=v);
