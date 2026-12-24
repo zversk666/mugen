@@ -32,9 +32,20 @@ function mugenEndControl(data,today){
  const start=data.lastStart,s=mugenOrdinal(start),t=mugenOrdinal(today);
  const box=mugenNode('div','period-end-control');if(s===null||t===null||s>t)return box;
  const end=mugenPeriodEnd(data,start,today);
- const label=mugenNode('label','home-field','Последний день кровотечения'),input=mugenNode('input','period-end-date');input.type='date';input.min=start;input.max=today;input.value=end===null?'':mugenDate(end);label.append(input);
+ const label=mugenNode('label','home-field','Последний день кровотечения'),input=mugenNode('input','period-end-date');input.type='date';input.min=start;input.max=today;input.value=end===null?'':mugenDate(end);input.required=true;label.append(input);
  const status=mugenNode('p','home-muted',end===null?'Укажи дату, когда кровотечение закончилось.':'Отмечено: '+mugenPretty(mugenDate(end))+' · '+(end-s+1)+' дн.');
- const save=mugenButton(end===null?'Отметить окончание':'Изменить окончание',()=>{const fresh=storage.read()||{},value=input.value;if(fresh.lastStart!==start||mugenOrdinal(value)===null||value<start||value>today||mugenPeriodEnd({...fresh,periodEnds:{...fresh.periodEnds,[start]:value}},start,today)===null){status.textContent='Проверь дату окончания.';return}if(!confirm('Сохранить последний день кровотечения: '+mugenPretty(value)+'?'))return;if(storage.write({...fresh,periodEnds:{...fresh.periodEnds,[start]:value}})){show(0);homeMessage('Окончание менструации отмечено.')}else status.textContent='Не удалось сохранить.'});
+ const save=mugenButton(end===null?'Отметить окончание':'Изменить окончание',()=>{
+ const fresh=storage.read()||{},value=input.value,now=mugenDay(),v=mugenOrdinal(value);
+ if(fresh.lastStart!==start){status.textContent='Дата начала изменилась. Открой главную заново.';return}
+ if(v===null){status.textContent='Выбери дату окончания и подтверди выбор в календаре телефона.';return}
+ if(v<s){status.textContent='Окончание не может быть раньше начала: '+mugenPretty(start)+'.';return}
+ if(v>mugenOrdinal(now)){status.textContent='Окончание не может быть в будущем.';return}
+ const updated={...fresh,periodEnds:{...fresh.periodEnds,[start]:value}};
+ if(mugenPeriodEnd(updated,start,now)===null){status.textContent='Дата пересекается со следующим отмеченным циклом. Проверь параметры цикла.';return}
+ if(!confirm('Сохранить последний день кровотечения: '+mugenPretty(value)+'?'))return;
+ if(storage.write(updated)&&storage.read()?.periodEnds?.[start]===value){show(0);homeMessage('Окончание менструации отмечено.')}else status.textContent='Не удалось сохранить дату в хранилище.';
+ });
+ input.addEventListener('change',()=>{status.textContent=input.value?'Выбрано: '+mugenPretty(input.value)+' — нажми кнопку сохранения.':'Выбери дату окончания.'});
  box.append(label,save,status);
  if(end!==null)box.append(mugenButton('Удалить отметку окончания',()=>{if(!confirm('Удалить отметку окончания?'))return;const fresh=storage.read()||{},ends={...fresh.periodEnds};delete ends[start];if(storage.write({...fresh,periodEnds:ends})){show(0);homeMessage('Отметка окончания удалена.')}else status.textContent='Не удалось сохранить.'}));
  return box;
