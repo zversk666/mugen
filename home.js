@@ -22,6 +22,23 @@ function mugenPretty(value) {
   const n=mugenOrdinal(value);
   return n===null?'Не указано':new Date(n*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
 }
+function mugenPeriodEnd(data,start,today=mugenDay()){
+ const s=mugenOrdinal(start),e=mugenOrdinal(data.periodEnds?.[start]),t=mugenOrdinal(today);
+ if(s===null||e===null||t===null||e<s||e>t)return null;
+ const next=[data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[])].map(mugenOrdinal).filter(n=>n!==null&&n>s).sort((a,b)=>a-b)[0];
+ return next!==undefined&&e>=next?null:e;
+}
+function mugenEndControl(data,today){
+ const start=data.lastStart,s=mugenOrdinal(start),t=mugenOrdinal(today);
+ const box=mugenNode('div','period-end-control');if(s===null||t===null||s>t)return box;
+ const end=mugenPeriodEnd(data,start,today);
+ const label=mugenNode('label','home-field','Последний день кровотечения'),input=mugenNode('input');input.type='date';input.min=start;input.max=today;input.value=end===null?today:mugenDate(end);label.append(input);
+ const status=mugenNode('p','home-muted',end===null?'Укажи дату, когда кровотечение закончилось.':'Отмечено: '+mugenPretty(mugenDate(end))+' · '+(end-s+1)+' дн.');
+ const save=mugenButton(end===null?'Отметить окончание':'Изменить окончание',()=>{const fresh=storage.read()||{},value=input.value;if(fresh.lastStart!==start||mugenOrdinal(value)===null||value<start||value>today||mugenPeriodEnd({...fresh,periodEnds:{...fresh.periodEnds,[start]:value}},start,today)===null){status.textContent='Проверь дату окончания.';return}if(!confirm('Сохранить последний день кровотечения: '+mugenPretty(value)+'?'))return;if(storage.write({...fresh,periodEnds:{...fresh.periodEnds,[start]:value}})){show(0);homeMessage('Окончание менструации отмечено.')}else status.textContent='Не удалось сохранить.'});
+ box.append(label,save,status);
+ if(end!==null)box.append(mugenButton('Удалить отметку окончания',()=>{if(!confirm('Удалить отметку окончания?'))return;const fresh=storage.read()||{},ends={...fresh.periodEnds};delete ends[start];if(storage.write({...fresh,periodEnds:ends})){show(0);homeMessage('Отметка окончания удалена.')}else status.textContent='Не удалось сохранить.'}));
+ return box;
+}
 function mugenCycle(data,today=mugenDay()) {
   const start=mugenOrdinal(data.lastStart), current=mugenOrdinal(today);
   const length=Number.isInteger(data.cycleLength)&&data.cycleLength>0&&data.cycleLength<=365?data.cycleLength:null;
@@ -94,7 +111,7 @@ function renderMugenHome(root){
   const saveConfig=mugenNode('button','home-button primary','Сохранить параметры');saveConfig.type='submit';settings.append(saveConfig);
   const configStatus=mugenNode('p','home-status');configStatus.setAttribute('role','status');settings.append(configStatus);
   settings.onsubmit=e=>{e.preventDefault();if(!settings.reportValidity())return;const start=fields.lastStart.value,n=fields.cycleLength.value===''?null:Number(fields.cycleLength.value),p=fields.periodLength.value===''?null:Number(fields.periodLength.value);if(p!==null&&n!==null&&p>n){configStatus.textContent='Длительность менструации не должна превышать длительность цикла.';return}const fresh=storage.read()||{};if(!storage.write({...fresh,lastStart:start,cycleLength:n,periodLength:p})){configStatus.textContent='Не удалось сохранить параметры.';return}show(0);homeMessage('Параметры сохранены.')};
-  setup.append(settings);actionGrid.append(start,setup);actions.append(actionGrid);root.append(actions);
+  setup.append(settings);actionGrid.append(start,setup,mugenEndControl(data,today));actions.append(actionGrid);root.append(actions);
   const shortcut=mugenNode('section','card home-log');shortcut.append(mugenNode('h2','','Запись за сегодня'),mugenNode('p','home-muted',entry.updatedAt?'Запись сохранена.':'Отметить самочувствие'),mugenButton(entry.updatedAt?'Открыть запись':'Добавить запись',()=>show(2)));root.append(shortcut);
 }
 function mugenBlackFlash(data){
@@ -192,8 +209,9 @@ function mugenStatistics(data,months=3,today=mugenDay()){
  const symptoms=new Map(),moods=new Map(),pain=[],bleeding=new Set();
  for(const [k,e] of entries){if(mugenOrdinal(k)<begin)continue;if(['Слабые','Средние','Обильные'].includes(e.flow))bleeding.add(k)}
  for(const [k,e] of rows){for(const s of new Set(Array.isArray(e.symptoms)?e.symptoms.filter(x=>typeof x==='string'):[]))symptoms.set(s,(symptoms.get(s)||0)+1);if(typeof e.mood==='string'&&e.mood)moods.set(e.mood,(moods.get(e.mood)||0)+1);if(typeof e.pain==='number'&&Number.isFinite(e.pain)&&e.pain>=0&&e.pain<=10)pain.push(e.pain)}
+ const periods=starts.map(n=>({start:n,end:mugenPeriodEnd(data,mugenDate(n),today)})).filter(p=>p.end!==null&&p.end>=begin).map(p=>({...p,length:p.end-p.start+1}));
  const average=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
- return {begin,end,cycles,rows,starts:starts.filter(n=>n>=begin),bleeding:bleeding.size,mean:average(cycles.map(c=>c.length)),pain:average(pain),symptoms:[...symptoms].sort((a,b)=>b[1]-a[1]),moods:[...moods].sort((a,b)=>b[1]-a[1])};
+ return {begin,end,cycles,periods,periodMean:average(periods.map(p=>p.length)),rows,starts:starts.filter(n=>n>=begin),bleeding:bleeding.size,mean:average(cycles.map(c=>c.length)),pain:average(pain),symptoms:[...symptoms].sort((a,b)=>b[1]-a[1]),moods:[...moods].sort((a,b)=>b[1]-a[1])};
 }
 let statsMonths=3,statsTab=0;
 function mugenTenShadows(header){
@@ -225,7 +243,7 @@ function renderMugenStatistics(root){
  const panel=mugenNode('section','card stats-panel');root.append(panel);
  const line=(label,value)=>{const row=mugenNode('div','stats-line');row.append(mugenNode('span','',label),mugenNode('strong','',value));panel.append(row)};
  const bars=(items,empty)=>{if(!items.length){panel.append(mugenNode('p','home-muted',empty));return}const max=Math.max(...items.map(x=>x[1]),1);for(const [label,n] of items){line(label,String(n));const p=mugenNode('progress','stats-bar');p.max=max;p.value=n;p.setAttribute('aria-label',label+': '+n);panel.append(p)}};
- if(statsTab===0){panel.append(mugenNode('h2','','Обзор'));line('Средняя длина завершённых циклов',s.mean===null?'—':fmt(s.mean)+' дн.');line('Завершённые циклы',String(s.cycles.length));line('Отмеченные начала',String(s.starts.length));line('Дни с отмеченным кровотечением',String(s.bleeding));line('Записи дневника',String(s.rows.length));if(s.cycles.length>=2){const a=s.cycles.map(c=>c.length);line('Разброс длительности',Math.min(...a)+'–'+Math.max(...a)+' дн.')}else panel.append(mugenNode('p','home-muted','Для сравнения длительности нужны минимум два завершённых цикла.'));panel.append(mugenNode('p','home-muted','Средняя длительность менструации пока не рассчитывается: отдельные даты окончания не фиксируются.'))}
+ if(statsTab===0){panel.append(mugenNode('h2','','Обзор'));line('Средняя длина завершённых циклов',s.mean===null?'—':fmt(s.mean)+' дн.');line('Завершённые циклы',String(s.cycles.length));line('Отмеченные начала',String(s.starts.length));line('Дни с отмеченным кровотечением',String(s.bleeding));line('Записи дневника',String(s.rows.length));if(s.cycles.length>=2){const a=s.cycles.map(c=>c.length);line('Разброс длительности',Math.min(...a)+'–'+Math.max(...a)+' дн.')}else panel.append(mugenNode('p','home-muted','Для сравнения длительности нужны минимум два завершённых цикла.'));line('Средняя фактическая длительность менструации',s.periodMean===null?'—':fmt(s.periodMean)+' дн.');line('Менструации с отмеченным окончанием',String(s.periods.length))}
  if(statsTab===1){panel.append(mugenNode('h2','','История циклов'));bars(s.cycles.slice().reverse().map(c=>[mugenPretty(mugenDate(c.start))+' — '+mugenPretty(mugenDate(c.end)),c.length]),'Нет завершённых циклов за выбранный период.');panel.append(mugenNode('p','home-muted','Длительность — число дней между отмеченными началами. В период включены циклы, завершившиеся в нём.'))}
  if(statsTab===2){panel.append(mugenNode('h2','','Симптомы'));line('Средняя отмеченная боль',s.pain===null?'—':fmt(s.pain)+' / 10');bars(s.symptoms,'Нет отмеченных симптомов.');panel.append(mugenNode('p','home-muted','Частота — число дней с отметкой симптома.'))}
  if(statsTab===3){panel.append(mugenNode('h2','','Настроение'));bars(s.moods,'Нет записей о настроении.');panel.append(mugenNode('p','home-muted','Частота — число дней с выбранным настроением.'))}
