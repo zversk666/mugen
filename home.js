@@ -74,6 +74,14 @@ function renderMugenHome(root){
   setup.append(settings);actionGrid.append(start,setup);actions.append(actionGrid);root.append(actions);
   const shortcut=mugenNode('section','card home-log');shortcut.append(mugenNode('h2','','Запись за сегодня'),mugenNode('p','home-muted',entry.updatedAt?'Запись сохранена.':'Отметить самочувствие'),mugenButton(entry.updatedAt?'Открыть запись':'Добавить запись',()=>show(2)));root.append(shortcut);
 }
+function mugenBlackFlash(data){
+ const a=data?.appearance||{};if(a.easter===false||a.motion==='off'||typeof window==='undefined'||typeof document==='undefined'||typeof window.matchMedia!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const target=screen.querySelector('.home-feedback')||screen.querySelector('.home-button.primary');if(!target)return;
+ const effect=mugenNode('span','black-flash');effect.setAttribute('aria-hidden','true');effect.dataset.level=a.motion==='low'?'low':a.motion==='high'?'high':'normal';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 300 110');svg.setAttribute('preserveAspectRatio','none');
+ for(let i=0;i<8;i++){const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d','M150 55 L'+(130+i*5)+' 39 L'+(140+i*4)+' 42 L'+(110+i*10)+' 8 L'+(130+i*5)+' 31 L'+(120+i*7)+' 28 Z');p.setAttribute('transform','rotate('+(i*45)+' 150 55)');svg.append(p)}
+ effect.append(svg);target.classList.add('black-flash-anchor');target.append(effect);setTimeout(()=>{effect.remove();if(!target.querySelector('.black-flash'))target.classList.remove('black-flash-anchor')},750);
+}
 function renderMugenDiary(root,today=mugenDay(),onSaved=null){
   const data=storage.read()||{},entry=mugenEntries(data)[today]||{};root.classList.add('home-dashboard');root.style.setProperty('--phase','#ff8c91');
   const log=mugenNode('section','card home-log');log.append(mugenNode('h2','',today===mugenDay()?'Сегодня':mugenPretty(today)));
@@ -90,7 +98,7 @@ function renderMugenDiary(root,today=mugenDay(),onSaved=null){
   const note=mugenNode('textarea');note.rows=2;note.maxLength=4000;note.placeholder='Как ты себя сегодня чувствуешь?';note.value=typeof entry.note==='string'?entry.note:'';noteLabel.append(note);form.append(noteLabel);
   const submit=mugenNode('button','home-button primary',entry.updatedAt?'Обновить запись':'Сохранить запись');submit.type='submit';form.append(submit);
   const status=mugenNode('p','home-status',entry.updatedAt?'Запись сохранена.':'');status.setAttribute('role','status');form.append(status);
-  form.onsubmit=e=>{e.preventDefault();const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};const update={...old,flow:flow.value||null,mood:mood.value||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),symptoms:[...selectedSymptoms],tags:[...new Set(tagInput.value.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}submit.textContent='Обновить запись';status.textContent='✓ Запись сохранена.';if(onSaved)onSaved()};
+  form.onsubmit=e=>{e.preventDefault();const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};const update={...old,flow:flow.value||null,mood:mood.value||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),symptoms:[...selectedSymptoms],tags:[...new Set(tagInput.value.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}submit.textContent='Обновить запись';status.textContent='✓ Запись сохранена.';if(onSaved)onSaved();mugenBlackFlash(fresh)};
   log.append(form);root.append(log);
 }
 function homeMessage(message,error=false){const e=mugenNode('p','home-feedback'+(error?' is-error':''),message);e.setAttribute('role','status');screen.prepend(e)}
