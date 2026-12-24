@@ -87,3 +87,10 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 @keyframes mugen-core{0%,56%{opacity:0;transform:translate(-50%,-50%) scale(.2)}68%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.15)}}
 @keyframes mugen-wave{0%,60%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(-35deg)}72%{opacity:.7;transform:translate(-50%,-50%) scale(.9,.55) rotate(30deg)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.15,.8) rotate(90deg)}}
 @media(prefers-reduced-motion:reduce){.hollow-purple{display:none!important}}
+
+.day-art-slot[role=button]{cursor:pointer}.day-art-slot[role=button]:focus-visible{outline:2px solid #ff80ba;outline-offset:-3px}.nobara-resonance{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:3;background:radial-gradient(ellipse,#ad155b44,transparent 70%);animation:res-envelope 1s ease both}.nobara-resonance svg{width:100%;height:100%;max-height:300px;filter:drop-shadow(0 0 3px #f34c97)}.res-nails{animation:res-nails 1s ease both}.res-hammer{animation:res-hammer 1s ease both}.res-wave{transform-origin:80px 76px;animation:res-wave 1s ease both}.nobara-resonance[data-level=low]{filter:saturate(.6);opacity:.55}.nobara-resonance[data-level=high] svg{filter:drop-shadow(0 0 7px #f34c97)}
+@keyframes res-envelope{0%{opacity:0}20%,65%{opacity:1}100%{opacity:0}}
+@keyframes res-nails{0%{opacity:0;transform:translateY(-28px)}20%{opacity:1;transform:translateY(-12px)}40%,75%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(3px)}}
+@keyframes res-hammer{0%{opacity:0;transform:translate(110px,24px) rotate(40deg)}20%{opacity:1;transform:translate(110px,24px) rotate(40deg)}40%{opacity:1;transform:translate(86px,43px) rotate(-25deg)}55%,100%{opacity:0;transform:translate(86px,43px) rotate(-25deg)}}
+@keyframes res-wave{0%,35%{opacity:0;transform:scale(.3)}55%{opacity:1;transform:scale(.85)}100%{opacity:0;transform:scale(1.3)}}
+@media(prefers-reduced-motion:reduce){.nobara-resonance{display:none!important}}
