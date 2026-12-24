@@ -74,9 +74,9 @@ function renderMugenHome(root){
   setup.append(settings);actionGrid.append(start,setup);actions.append(actionGrid);root.append(actions);
   const shortcut=mugenNode('section','card home-log');shortcut.append(mugenNode('h2','','Запись за сегодня'),mugenNode('p','home-muted',entry.updatedAt?'Запись сохранена.':'Отметить самочувствие'),mugenButton(entry.updatedAt?'Открыть запись':'Добавить запись',()=>show(2)));root.append(shortcut);
 }
-function renderMugenDiary(root){
-  const today=mugenDay(),data=storage.read()||{},entry=mugenEntries(data)[today]||{};root.classList.add('home-dashboard');root.style.setProperty('--phase','#ff8c91');
-  const log=mugenNode('section','card home-log');log.append(mugenNode('h2','','Сегодня'));
+function renderMugenDiary(root,today=mugenDay()){
+  const data=storage.read()||{},entry=mugenEntries(data)[today]||{};root.classList.add('home-dashboard');root.style.setProperty('--phase','#ff8c91');
+  const log=mugenNode('section','card home-log');log.append(mugenNode('h2','',today===mugenDay()?'Сегодня':mugenPretty(today)));
   const form=mugenNode('form','home-form');
   const moodOptions=['Хорошее','Спокойное','Обычное','Грустное','Раздражение'];
   const flowOptions=['Нет','Слабые','Средние','Обильные'];
@@ -87,8 +87,29 @@ function renderMugenDiary(root){
   const noteLabel=mugenNode('label','home-field','Заметка');
   const note=mugenNode('textarea');note.rows=2;note.maxLength=4000;note.placeholder='Как ты себя сегодня чувствуешь?';note.value=typeof entry.note==='string'?entry.note:'';noteLabel.append(note);form.append(noteLabel);
   const submit=mugenNode('button','home-button primary',entry.updatedAt?'Обновить запись':'Сохранить запись');submit.type='submit';form.append(submit);
-  const status=mugenNode('p','home-status',entry.updatedAt?'Запись за сегодня сохранена.':'');status.setAttribute('role','status');form.append(status);
-  form.onsubmit=e=>{e.preventDefault();const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};const update={...old,flow:flow.value||null,mood:mood.value||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}submit.textContent='Обновить запись';status.textContent='✓ Запись за сегодня сохранена.'};
+  const status=mugenNode('p','home-status',entry.updatedAt?'Запись сохранена.':'');status.setAttribute('role','status');form.append(status);
+  form.onsubmit=e=>{e.preventDefault();const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};const update={...old,flow:flow.value||null,mood:mood.value||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}submit.textContent='Обновить запись';status.textContent='✓ Запись сохранена.';if(calendarSelected===today&&root.closest?.('.home-dashboard')&&nav.children[1]?.getAttribute('aria-current')==='page')show(1)};
   log.append(form);root.append(log);
 }
 function homeMessage(message,error=false){const e=mugenNode('p','home-feedback'+(error?' is-error':''),message);e.setAttribute('role','status');screen.prepend(e)}
+
+let calendarMonth=null,calendarSelected=null;
+function renderMugenCalendar(root){
+ const today=mugenDay(),data=storage.read()||{},entries=mugenEntries(data);
+ root.className='home-dashboard';root.style.setProperty('--phase','var(--accent)');
+ if(!calendarMonth)calendarMonth=today.slice(0,7);
+ const first=mugenOrdinal(calendarMonth+'-01'),date=new Date(first*86400000),year=date.getUTCFullYear(),month=date.getUTCMonth();
+ const panel=mugenNode('section','card calendar-panel'),head=mugenNode('div','calendar-head');
+ function move(n){const d=new Date(Date.UTC(year,month+n,1));calendarMonth=d.toISOString().slice(0,7);calendarSelected=null;show(1)}
+ head.append(mugenButton('‹',()=>move(-1)),mugenNode('h2','',date.toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'})),mugenButton('›',()=>move(1)));panel.append(head);
+ const grid=mugenNode('div','calendar-grid');for(const day of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'])grid.append(mugenNode('span','calendar-weekday',day));
+ const offset=(date.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+ for(let i=0;i<offset;i++)grid.append(mugenNode('span'));
+ const starts=new Set([data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[])].filter(x=>mugenOrdinal(x)!==null));
+ function info(key){const e=entries[key]||{},actual=starts.has(key)||e.periodStart===true||(e.flow&&e.flow!=='Нет'),logged=!!e.updatedAt;let phase=mugenCycle(data,key).phase;
+ if(key>=today&&phase==='overdue'&&mugenOrdinal(data.lastStart)!==null&&Number.isInteger(data.cycleLength)&&data.cycleLength>0){const next=mugenOrdinal(data.lastStart)+data.cycleLength;if(mugenOrdinal(key)>=next&&mugenOrdinal(key)<next+data.cycleLength)phase=mugenCycle({...data,lastStart:mugenDate(next)},key).phase;}
+ if(actual)phase='period';return {actual,logged,phase};}
+ for(let i=1;i<=days;i++){const key=mugenDate(first+i-1),v=info(key),forecast=!v.actual&&['start','period','follicular','ovulation','luteal'].includes(v.phase);const btn=mugenButton(String(i),()=>{calendarSelected=key;show(1)},'calendar-day'+(v.actual||v.logged?' actual':forecast?' forecast':'')+(key===today?' today':'')+(key===calendarSelected?' selected':''));btn.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);btn.setAttribute('aria-label',mugenPretty(key)+(v.actual?', отметка менструации':forecast?', прогноз: '+mugenPhaseInfo[v.phase][0]:'')+(v.logged?', есть запись':''));if(v.actual||forecast)btn.append(mugenNode('span','calendar-mark',({start:'••••',period:'••••',follicular:'◉◉',ovulation:'✦',luteal:'◇'})[v.phase]||''));if(v.logged)btn.append(mugenNode('span','calendar-log','ϟ'));grid.append(btn);}
+ panel.append(grid,mugenNode('p','home-disclaimer','Сплошной контур — сохранённые отметки; пунктир — прогноз. Молния — запись. Символы временные.'),mugenButton('Сегодня',()=>{calendarMonth=today.slice(0,7);calendarSelected=today;show(1)}));root.append(panel);
+ if(calendarSelected){const key=calendarSelected,v=info(key),detail=mugenNode('section','card');detail.append(mugenNode('h2','',mugenPretty(key)),mugenNode('p','',v.actual?'Отмечена менструация':mugenPhaseInfo[v.phase][0]));if(key<=today){renderMugenDiary(detail,key);}else detail.append(mugenNode('p','','Будущая дата — только прогноз.'));detail.append(mugenButton('Закрыть карточку',()=>{calendarSelected=null;show(1)}));root.append(detail);}
+}
