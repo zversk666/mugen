@@ -193,3 +193,5 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .observation-value{font-weight:550}
 .category-stat{border-top:1px solid #ffffff20;padding-top:12px}
 .stats-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+
+.cloud-account .home-muted{margin:0;overflow-wrap:anywhere}
