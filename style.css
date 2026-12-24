@@ -166,3 +166,30 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 @media(max-width:360px){.mood-style-fields{grid-template-columns:1fr}}
 
 .mood-status{grid-column:1/-1;margin:0;overflow-wrap:anywhere}.mood-status:empty{display:none}
+
+/* Optional diary observations and their local catalog. */
+.category-settings,.category-list,.category-setting-row,.category-picker,.category-stat{display:grid;gap:10px;min-width:0}
+.category-picker[hidden]{display:none}
+.category-settings .home-muted,.category-previous-note{margin:0}
+.category-setting-row .symptom-setting-row{border:0;padding-bottom:0}
+.category-edit{border:1px solid #ffffff20;border-radius:12px;padding:0 10px;min-width:0}
+.category-edit summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--accent);font-size:14px;overflow-wrap:anywhere}
+.category-edit[open]{padding-bottom:10px}
+.category-edit[open]>*:not(summary){margin-bottom:8px}
+.category-edit textarea{resize:vertical}
+.category-edit button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.category-status{margin:0;overflow-wrap:anywhere}
+.category-status:empty{display:none}
+.category-picker h3,.category-stat h3{margin:0;font-size:16px}
+.category-observation{border:1px solid #ffffff20;border-radius:14px;padding:8px 10px 10px;margin:0;min-width:0;width:100%}
+.category-observation legend{max-width:100%;padding:0 4px}
+.category-choices{display:flex;flex-wrap:wrap;gap:7px;min-width:0}
+.category-choices button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.category-choice[aria-pressed=true]{border-color:var(--mood-color);background:color-mix(in srgb,var(--mood-color) 20%,transparent)}
+.category-choice.category-previous{border-style:dashed}
+.observation-labels{display:grid;gap:5px;min-width:0}
+.observation-label{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;font-size:14px}
+.observation-label span,.observation-value{overflow-wrap:anywhere;min-width:0}
+.observation-value{font-weight:550}
+.category-stat{border-top:1px solid #ffffff20;padding-top:12px}
+.stats-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}

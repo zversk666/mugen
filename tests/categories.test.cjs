@@ -1,0 +1,71 @@
+const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+class Node{
+ constructor(tag){this.tagName=tag;this.children=[];this.attrs={};this.styles={};this.style={setProperty:(key,value)=>this.styles[key]=value};this.classList={add(){}};this.value='';this.textContent=''}
+ append(...nodes){this.children.push(...nodes)}
+ replaceChildren(...nodes){this.children=nodes}
+ setAttribute(k,v){this.attrs[k]=v}
+}
+const walk=node=>[node,...node.children.flatMap(walk)],today='2026-12-24',past='2026-12-23';
+const previous={mood:'Спокойное',symptoms:['Усталость'],note:'История',updatedAt:'2026-12-23T12:00:00Z',observations:[{category:'Прежняя категория',value:'Старый ответ'}]};
+let data={theme:2,moodCatalog:[{name:'Моё настроение',icon:'♡',color:'#ffa9d0',hidden:false}],symptomCatalog:[{name:'Мой симптом',hidden:false}],periodStarts:['2026-12-15'],entries:{[past]:previous}},fail=false;
+const context=vm.createContext({document:{createElement:t=>new Node(t)},storage:{read:()=>JSON.parse(JSON.stringify(data)),write:v=>{if(fail)return false;data=JSON.parse(JSON.stringify(v));return true}},console});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../home.js'),'utf8'),context);
+const run=code=>vm.runInContext(code,context);
+const catalog=()=>JSON.parse(run('JSON.stringify(mugenCategoryCatalog(storage.read()))'));
+const diary=(date=today)=>{context.root=new Node('section');run('renderMugenDiary(root,'+JSON.stringify(date)+')');return context.root};
+const settings=()=>{context.root=new Node('section');run('mugenCategorySettings(root)');return context.root};
+const node=(root,match)=>{const found=walk(root).find(match);assert(found,'expected node');return found};
+const btn=(root,text)=>node(root,n=>n.tagName==='button'&&n.textContent===text);
+const byLabel=(root,label)=>node(root,n=>n.attrs['aria-label']===label);
+const hasLabel=(root,label)=>walk(root).some(n=>n.attrs['aria-label']===label);
+const picker=root=>node(root,n=>n.className==='category-picker');
+const submit=root=>node(root,n=>n.tagName==='form').onsubmit({preventDefault(){}});
+const rowFor=(root,name)=>node(root,n=>n.className==='category-setting-row'&&walk(n).some(x=>x.textContent===name));
+assert.deepEqual(catalog().map(x=>x.name),['Выделения','Сон','Энергия','Аппетит','Физическая активность']);
+assert(catalog().every(x=>x.hidden));assert.equal(data.categoryCatalog,undefined);
+let root=diary();assert.equal(picker(root).hidden,true);
+let config=settings();
+assert.equal(byLabel(config,'Поднять категорию: Выделения').disabled,true);
+byLabel(config,'Включить категорию: Сон').onclick();byLabel(config,'Включить категорию: Энергия').onclick();
+root=diary();assert.equal(picker(root).hidden,false);assert(!hasLabel(root,'Аппетит: Обычный'));assert(hasLabel(root,'Сон: Хороший'));
+byLabel(root,'Сон: Плохой').onclick();byLabel(root,'Сон: Хороший').onclick();assert.equal(byLabel(root,'Сон: Плохой').attrs['aria-pressed'],'false');assert.equal(byLabel(root,'Сон: Хороший').attrs['aria-pressed'],'true');
+byLabel(root,'Энергия: Высокая').onclick();
+node(root,n=>n.tagName==='textarea').value='Черновик';btn(root,'Усталость').onclick();byLabel(root,'Спокойное').onclick();assert.equal(node(root,n=>n.tagName==='textarea').value,'Черновик');
+submit(root);assert.deepEqual(data.entries[today].observations,[{category:'Сон',value:'Хороший'},{category:'Энергия',value:'Высокая'}]);assert.equal(data.entries[today].mood,'Спокойное');assert.deepEqual(data.entries[today].symptoms,['Усталость']);assert.deepEqual(data.entries[past],previous);
+root=diary();assert.equal(byLabel(root,'Сон: Хороший').attrs['aria-pressed'],'true');
+config=settings();byLabel(config,'Название новой категории').value='  Прогулки  ';byLabel(config,'Варианты ответа').value=' Нет\n  До   часа\nДольше';byLabel(config,'Символ').value='♡';byLabel(config,'Цвет').value='#b3df8a';btn(config,'Добавить категорию').onclick();
+assert.deepEqual(catalog().at(-1),{name:'Прогулки',options:['Нет','До часа','Дольше'],icon:'♡',color:'#b3df8a',hidden:false});
+assert.equal(byLabel(config,'Опустить категорию: Прогулки').disabled,true);
+byLabel(config,'Поднять категорию: Прогулки').onclick();assert.equal(catalog().at(-2).name,'Прогулки');
+byLabel(config,'Название новой категории').value='ПРОГУЛКИ';byLabel(config,'Варианты ответа').value='да\nнет';btn(config,'Добавить категорию').onclick();assert.equal(catalog().length,6);
+assert.match(node(config,n=>n.className==='home-muted category-status'&&n.textContent.startsWith('Такая')).textContent,/уже есть/);
+root=diary();byLabel(root,'Прогулки: До часа').onclick();submit(root);assert.equal(data.entries[today].observations.at(-1).value,'До часа');
+config=settings();const row=rowFor(config,'Прогулки');byLabel(row,'Варианты ответа').value='Нет\nДолго';byLabel(row,'Цвет').value='#ff8795';btn(row,'Сохранить категорию').onclick();
+assert.deepEqual(catalog().find(x=>x.name==='Прогулки').options,['Нет','Долго']);assert.equal(catalog().find(x=>x.name==='Прогулки').color,'#ff8795');
+root=diary();assert.equal(byLabel(root,'Прогулки: До часа').attrs['aria-pressed'],'true');assert.match(byLabel(root,'Прогулки: До часа').className,/category-previous/);submit(root);assert.equal(data.entries[today].observations.at(-1).value,'До часа');
+root=diary('2026-12-22');assert(!hasLabel(root,'Прогулки: До часа'));assert(hasLabel(root,'Прогулки: Долго'));
+config=settings();byLabel(config,'Скрыть категорию: Сон').onclick();root=diary('2026-12-22');assert(!hasLabel(root,'Сон: Хороший'));root=diary();assert.equal(byLabel(root,'Сон: Хороший').attrs['aria-pressed'],'true');submit(root);assert(data.entries[today].observations.some(x=>x.category==='Сон'));
+root=diary(past);assert.equal(byLabel(root,'Прежняя категория: Старый ответ').attrs['aria-pressed'],'true');submit(root);assert.deepEqual(data.entries[past].observations,previous.observations);
+let stats=JSON.parse(run('JSON.stringify(mugenStatistics(storage.read(),3,"'+today+'"))'));
+assert.deepEqual(stats.observations.find(([name])=>name==='Сон'),['Сон',[['Хороший',1]]]);assert.deepEqual(stats.observations.find(([name])=>name==='Прогулки'),['Прогулки',[['До часа',1]]]);assert.deepEqual(stats.observations.find(([name])=>name==='Прежняя категория'),['Прежняя категория',[['Старый ответ',1]]]);
+root=diary();byLabel(root,'Не отмечено: Сон').onclick();assert(!hasLabel(root,'Сон: Хороший'));submit(root);assert(!data.entries[today].observations.some(x=>x.category==='Сон'));
+config=settings();byLabel(config,'Включить категорию: Сон').onclick();root=diary();assert(hasLabel(root,'Сон: Хороший'));assert.equal(byLabel(root,'Сон: Хороший').attrs['aria-pressed'],'false');
+const before=JSON.stringify(data);fail=true;
+config=settings();byLabel(config,'Скрыть категорию: Сон').onclick();assert.equal(JSON.stringify(data),before);
+const edit=rowFor(config,'Прогулки');byLabel(edit,'Варианты ответа').value='Да\nНет';btn(edit,'Сохранить категорию').onclick();assert.equal(JSON.stringify(data),before);assert.match(node(edit,n=>n.className==='home-muted category-status').textContent,/Не удалось/);
+assert.equal(run('mugenAddCategory("Новая","Да\\nНет","✦","#bba0ff").ok'),false);
+fail=false;
+assert.equal(run('mugenAddCategory(" ","Да\\nНет").ok'),false);
+assert.equal(run('mugenAddCategory("Новая","Да\\nда").ok'),false);
+assert.equal(run('mugenAddCategory("Новая","Да").ok'),false);
+assert.equal(run('mugenAddCategory("Новая",Array.from({length:13},(_,i)=>String(i))).ok'),false);
+assert.equal(run('mugenAddCategory("Новая",["x".repeat(61),"Да"]).ok'),false);
+assert.equal(run('mugenAddCategory("<b>текст</b>",["<i>да</i>","Нет"],"<img>","url(x)").ok'),true);
+const last=catalog().at(-1);assert.deepEqual(last,{name:'<b>текст</b>',options:['<i>да</i>','Нет'],icon:'✦',color:'#bba0ff',hidden:false});
+root=diary();assert.equal(byLabel(root,'<b>текст</b>: <i>да</i>').textContent,'<i>да</i>');
+const malformed=JSON.parse(run('JSON.stringify(mugenCategoryCatalog({categoryCatalog:[null,{name:" "},{name:"Сон",options:["плохо"],hidden:false,icon:"bad",color:"bad"},{name:"сон",options:["a","b"]}]}))'));
+assert.equal(malformed.length,5);assert.deepEqual(malformed[0],{name:'Сон',options:['Плохой','Обычный','Хороший'],icon:'☾',color:'#bba0ff',hidden:false});
+for(let i=catalog().length;i<20;i++)assert.equal(run('mugenAddCategory("Тест '+i+'",["Да","Нет"]).ok'),true);
+assert.equal(run('mugenAddCategory("Лишняя",["Да","Нет"]).ok'),false);
+assert.deepEqual(data.moodCatalog,[{name:'Моё настроение',icon:'♡',color:'#ffa9d0',hidden:false}]);assert.deepEqual(data.symptomCatalog,[{name:'Мой симптом',hidden:false}]);assert.deepEqual(data.periodStarts,['2026-12-15']);assert.equal(data.theme,2);
+console.log('PASS: optional defaults, independent answers, custom categories, order, appearance, answer edits, hidden and unknown historical values, statistics, clearing, failed writes, validation and limits.');
