@@ -134,3 +134,35 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .symptom-hidden-label{display:block;font-size:12px}
 .symptom-actions{display:flex;gap:5px;flex-wrap:wrap;max-width:100%}
 .symptom-actions button:disabled{opacity:.35}
+
+/* Mood choices use legible symbols + labels rather than color alone. */
+.diary-measures .home-field:last-child{grid-column:auto}
+.mood-picker{display:grid;gap:10px;width:100%;min-width:0;margin:0;padding:0;border:0}
+.mood-picker legend{margin-bottom:8px}
+.mood-choices{display:flex;flex-wrap:wrap;gap:7px;min-width:0}
+.mood-label{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;text-align:left}
+.mood-text{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.mood-icon{flex:none;display:inline-grid;place-items:center;width:27px;height:27px;border-radius:9px;color:var(--mood-color,#bba0ff);background:color-mix(in srgb,var(--mood-color,#bba0ff) 15%,transparent);font-size:19px;line-height:1;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI Symbol",sans-serif}
+.mood-choices .day-chip{min-height:44px;max-width:100%;color:#eee8fa;white-space:normal}
+.mood-choices .mood-chip{display:inline-flex;align-items:center;justify-content:center;padding:7px 10px}
+.mood-chip[aria-pressed=true]{border-color:var(--mood-color);background:color-mix(in srgb,var(--mood-color) 20%,transparent)}
+.mood-chip.mood-previous{border-style:dashed}
+.mood-clear[aria-pressed=true]{border-color:#c5c8d2;background:#ffffff12}
+.mood-settings,.mood-add,.mood-setting-row,.mood-edit,.mood-add-details{display:grid;gap:10px;min-width:0}
+.mood-settings .home-muted{margin:0}
+.mood-edit,.mood-add-details{border:1px solid #ffffff20;border-radius:12px;padding:0 10px}
+.mood-edit summary,.mood-add-details summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--accent);font-size:14px;overflow-wrap:anywhere}
+.mood-edit[open],.mood-add-details[open]{padding-bottom:10px}
+.mood-edit[open] .mood-style-fields,.mood-add-details[open] .mood-add{margin-bottom:8px}
+.mood-style-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;min-width:0}
+.mood-preview{grid-column:1/-1;padding:8px 10px;border:1px solid #ffffff20;border-radius:12px;min-width:0}
+.mood-add input{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;font:inherit;font-size:16px;color:#eee8fa;border:1px solid #ffffff26;border-radius:12px;background:#ffffff0b;padding:10px;color-scheme:dark}
+.mood-settings .day-chip,.mood-add .day-chip,.mood-edit .day-chip{min-height:44px}
+.mood-setting-row{padding-bottom:8px}
+.mood-setting-row .symptom-setting-row{border:0;padding-bottom:0}
+.mood-progress{accent-color:var(--mood-color,#bba0ff)}
+.mood-progress::-webkit-progress-value{background:var(--mood-color,#bba0ff)}
+.mood-progress::-moz-progress-bar{background:var(--mood-color,#bba0ff)}
+@media(max-width:360px){.mood-style-fields{grid-template-columns:1fr}}
+
+.mood-status{grid-column:1/-1;margin:0;overflow-wrap:anywhere}.mood-status:empty{display:none}

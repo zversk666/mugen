@@ -180,6 +180,100 @@ function mugenSymptomSettings(root){
  }
  draw();root.append(panel);
 }
+/* Mood names remain strings in diary entries; appearance lives in the catalog. */
+const mugenMoodIcons=[['☀︎','Солнце'],['☾','Луна'],['◇','Ромб'],['☁︎','Облако'],['⚡︎','Молния'],['✦','Звезда'],['♡','Сердце'],['≈','Волна'],['✧','Искра'],['◉','Круг']];
+const mugenMoodColors=[['#ffd27f','Янтарный'],['#9ce0d4','Мятный'],['#c5c8d2','Серебристый'],['#9cbcff','Голубой'],['#ff8795','Алый'],['#bba0ff','Фиолетовый'],['#ffa9d0','Розовый'],['#b3df8a','Зелёный']];
+const mugenDefaultMoods=[
+ {name:'Хорошее',icon:'☀︎',color:'#ffd27f'}, {name:'Спокойное',icon:'☾',color:'#9ce0d4'},
+ {name:'Обычное',icon:'◇',color:'#c5c8d2'}, {name:'Грустное',icon:'☁︎',color:'#9cbcff'}, {name:'Раздражение',icon:'⚡︎',color:'#ff8795'}
+];
+function mugenMoodStyle(name,icon,color){
+ const fallback=mugenDefaultMoods.find(item=>mugenSymptomKey(item.name)===mugenSymptomKey(name))||{icon:'✦',color:'#bba0ff'};
+ return {icon:mugenMoodIcons.some(([v])=>v===icon)?icon:fallback.icon,color:mugenMoodColors.some(([v])=>v===color)?color:fallback.color};
+}
+function mugenMoodCatalog(data={}){
+ const catalog=[],seen=new Set();
+ function append(item){const name=mugenSymptomName(item?.name),key=mugenSymptomKey(name);if(!key||name.length>60||seen.has(key))return;seen.add(key);catalog.push({name,...mugenMoodStyle(name,item.icon,item.color),hidden:item.hidden===true})}
+ for(const item of Array.isArray(data?.moodCatalog)?data.moodCatalog:[])if(item&&typeof item==='object')append(item);
+ for(const item of mugenDefaultMoods)append(item);
+ return catalog;
+}
+function mugenMoodInfo(name,catalog){return catalog.find(item=>item.name===name)||{name,...mugenMoodStyle(name),hidden:true}}
+function mugenMoodIcon(item){const icon=mugenNode('span','mood-icon',item.icon);icon.setAttribute('aria-hidden','true');icon.style.setProperty('--mood-color',item.color);return icon}
+function mugenMoodLabel(item){const label=mugenNode('span','mood-label');label.append(mugenMoodIcon(item),mugenNode('span','mood-text',item.name));return label}
+function mugenAddMood(value,icon,color){
+ const name=mugenSymptomName(value);
+ if(!name||name.length>60)return {ok:false,message:'Введи название от 1 до 60 символов.'};
+ const fresh=storage.read()||{},catalog=mugenMoodCatalog(fresh),existing=catalog.find(item=>mugenSymptomKey(item.name)===mugenSymptomKey(name));
+ if(existing&&!existing.hidden)return {ok:false,message:'Такое настроение уже есть.'};
+ if(existing)existing.hidden=false;
+ else{if(catalog.length>=40)return {ok:false,message:'Достигнут лимит: 40 настроений.'};catalog.push({name,...mugenMoodStyle(name,icon,color),hidden:false})}
+ if(!storage.write({...fresh,moodCatalog:catalog}))return {ok:false,message:'Не удалось сохранить настроение.'};
+ return {ok:true,name:existing?existing.name:name,message:existing?'Настроение снова доступно.':'Настроение добавлено.'};
+}
+function mugenMoodStyleFields(item){
+ const fields=mugenNode('div','mood-style-fields'),preview=mugenNode('div','mood-preview');
+ function select(title,options,value){
+  const label=mugenNode('label','home-field',title),select=mugenNode('select');select.setAttribute('aria-label',title);
+  for(const [v,t] of options){const option=mugenNode('option','',title==='Символ'?v+' '+t:t);option.value=v;select.append(option)}
+  select.value=value;label.append(select);fields.append(label);return select;
+ }
+ const icon=select('Символ',mugenMoodIcons,item.icon),color=select('Цвет',mugenMoodColors,item.color);
+ function update(){preview.replaceChildren(mugenMoodLabel({name:item.name||'Настроение',...mugenMoodStyle(item.name,icon.value,color.value)}))}
+ icon.onchange=update;color.onchange=update;update();fields.append(preview);return {fields,icon,color};
+}
+function mugenMoodAddControl(onAdded){
+ const box=mugenNode('div','mood-add'),input=mugenNode('input'),status=mugenNode('p','home-muted mood-status');
+ const {fields,icon,color}=mugenMoodStyleFields({name:'',icon:'✦',color:'#bba0ff'});
+ input.type='text';input.maxLength=60;input.placeholder='Название настроения';input.setAttribute('aria-label','Название нового настроения');status.setAttribute('role','status');
+ function add(){const result=mugenAddMood(input.value,icon.value,color.value);status.textContent=result.message;if(result.ok){input.value='';onAdded(result.name)}}
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();add()}};
+ box.append(input,fields,mugenButton('+ Добавить настроение',add,'day-chip'),status);return box;
+}
+function mugenMoodSettings(root){
+ const panel=mugenNode('section','mood-settings'),list=mugenNode('div','symptom-list'),status=mugenNode('p','home-muted mood-status');
+ status.setAttribute('role','status');
+ panel.append(mugenNode('h2','','Настроения дневника'),mugenNode('p','home-muted','Скрытие не удаляет прошлые отметки. Цвет и символ меняются и в истории.'),mugenMoodAddControl(()=>{status.textContent='';draw()}),list,status);
+ function change(name,action,value){
+  const fresh=storage.read()||{},catalog=mugenMoodCatalog(fresh),i=catalog.findIndex(item=>item.name===name);
+  if(i<0){draw();return}
+  if(action==='toggle')catalog[i].hidden=!catalog[i].hidden;
+  else if(action==='style')Object.assign(catalog[i],mugenMoodStyle(name,value.icon,value.color));
+  else{const j=i+action;if(j<0||j>=catalog.length)return;[catalog[i],catalog[j]]=[catalog[j],catalog[i]]}
+  if(!storage.write({...fresh,moodCatalog:catalog})){status.textContent='Не удалось сохранить настройки настроения.';return}
+  status.textContent='Настройки настроения сохранены.';draw();
+ }
+ function draw(){
+  list.replaceChildren();const catalog=mugenMoodCatalog(storage.read());
+  catalog.forEach((item,i)=>{
+   const row=mugenNode('div','mood-setting-row'),head=mugenNode('div','symptom-setting-row'),name=mugenNode('div','symptom-name'),actions=mugenNode('div','symptom-actions');
+   name.append(mugenMoodLabel(item));if(item.hidden)name.append(mugenNode('span','home-muted symptom-hidden-label','Скрыто'));
+   const up=mugenButton('↑',()=>change(item.name,-1),'day-chip'),down=mugenButton('↓',()=>change(item.name,1),'day-chip'),toggle=mugenButton(item.hidden?'Показать':'Скрыть',()=>change(item.name,'toggle'),'day-chip');
+   up.setAttribute('aria-label','Поднять настроение: '+item.name);down.setAttribute('aria-label','Опустить настроение: '+item.name);toggle.setAttribute('aria-label',(item.hidden?'Показать настроение: ':'Скрыть настроение: ')+item.name);
+   up.disabled=i===0;down.disabled=i===catalog.length-1;actions.append(up,down,toggle);head.append(name,actions);
+   const detail=mugenNode('details','mood-edit'),summary=mugenNode('summary','','Цвет и символ'),{fields,icon,color}=mugenMoodStyleFields(item);
+   detail.append(summary,fields,mugenButton('Сохранить оформление',()=>change(item.name,'style',{icon:icon.value,color:color.value}),'day-chip'));row.append(head,detail);list.append(row);
+  });
+ }
+ draw();root.append(panel);
+}
+function mugenMoodPicker(entry){
+ const group=mugenNode('fieldset','mood-picker'),choices=mugenNode('div','mood-choices');
+ let selected=typeof entry.mood==='string'?entry.mood:'';
+ group.append(mugenNode('legend','','Настроение'),choices);
+ function draw(){
+  choices.replaceChildren();const catalog=mugenMoodCatalog(storage.read()),visible=catalog.filter(item=>!item.hidden);
+  if(selected&&!visible.some(item=>item.name===selected))visible.push(mugenMoodInfo(selected,catalog));
+  for(const item of visible){
+   const b=mugenButton('',()=>{selected=selected===item.name?'':item.name;draw()},'day-chip mood-chip'+(item.hidden?' mood-previous':''));
+   b.append(mugenMoodLabel(item));b.style.setProperty('--mood-color',item.color);
+   b.setAttribute('aria-label',item.name+(item.hidden?' (из сохранённой записи)':''));
+   b.setAttribute('aria-pressed',String(selected===item.name));choices.append(b);
+  }
+  const clear=mugenButton('Не отмечено',()=>{selected='';draw()},'day-chip mood-clear');clear.setAttribute('aria-pressed',String(!selected));choices.append(clear);
+ }
+ const add=mugenNode('details','mood-add-details');add.append(mugenNode('summary','','+ Своё настроение'),mugenMoodAddControl(name=>{selected=name;draw();add.open=false}));group.append(add);draw();return {group,value:()=>selected};
+}
 function mugenPurpleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
  let timer=null,origin=null,active=false;
@@ -238,12 +332,11 @@ function renderMugenDiary(root,today=mugenDay(),onSaved=null){
   const data=storage.read()||{},entry=mugenEntries(data)[today]||{};root.classList.add('home-dashboard');root.style.setProperty('--phase','#ff8c91');
   const log=mugenNode('section','card home-log');log.append(mugenNode('h2','',today===mugenDay()?'Сегодня':mugenPretty(today)));
   const form=mugenNode('form','home-form');
-  const moodOptions=['Хорошее','Спокойное','Обычное','Грустное','Раздражение'];
   const flowOptions=['Нет','Слабые','Средние','Обильные'];
   function selectField(name,options,value){const label=mugenNode('label','home-field',name),select=mugenNode('select');const empty=mugenNode('option','','Не отмечено');empty.value='';select.append(empty);options.forEach(o=>{const el=mugenNode('option','',o);el.value=o;select.append(el)});select.value=options.includes(value)?value:'';label.append(select);return [label,select]}
-  const [flowLabel,flow]=selectField('Кровотечение',flowOptions,entry.flow),[moodLabel,mood]=selectField('Настроение',moodOptions,entry.mood);
+  const [flowLabel,flow]=selectField('Кровотечение',flowOptions,entry.flow),mood=mugenMoodPicker(entry);
   const [painLabel,pain]=selectField('Боль, 0–10',Array.from({length:11},(_,i)=>String(i)),Number.isInteger(entry.pain)?String(entry.pain):'');
-  const grid=mugenNode('div','home-log-grid');grid.append(flowLabel,moodLabel,painLabel);form.append(grid);
+  const grid=mugenNode('div','home-log-grid diary-measures');grid.append(flowLabel,painLabel);form.append(grid,mood.group);
   const selectedSymptoms=new Set(Array.isArray(entry.symptoms)?entry.symptoms.filter(x=>typeof x==='string'):[]);
   const symptomGroup=mugenNode('fieldset','day-symptoms'),chips=mugenNode('div','symptom-chips');
   symptomGroup.append(mugenNode('legend','','Симптомы'),chips);
@@ -267,7 +360,7 @@ function renderMugenDiary(root,today=mugenDay(),onSaved=null){
   const note=mugenNode('textarea');note.rows=2;note.maxLength=4000;note.placeholder='Как ты себя сегодня чувствуешь?';note.value=typeof entry.note==='string'?entry.note:'';noteLabel.append(note);form.append(noteLabel);
   const submit=mugenNode('button','home-button primary',entry.updatedAt?'Обновить запись':'Сохранить запись');submit.type='submit';form.append(submit);
   const status=mugenNode('p','home-status',entry.updatedAt?'Запись сохранена.':'');status.setAttribute('role','status');form.append(status);
-  form.onsubmit=e=>{e.preventDefault();const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};const update={...old,flow:flow.value||null,mood:mood.value||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),symptoms:[...selectedSymptoms],tags:[...new Set(tagInput.value.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}submit.textContent='Обновить запись';status.textContent='✓ Запись сохранена.';if(onSaved)onSaved();mugenBlackFlash(fresh)};
+  form.onsubmit=e=>{e.preventDefault();const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};const update={...old,flow:flow.value||null,mood:mood.value()||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),symptoms:[...selectedSymptoms],tags:[...new Set(tagInput.value.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}submit.textContent='Обновить запись';status.textContent='✓ Запись сохранена.';if(onSaved)onSaved();mugenBlackFlash(fresh)};
   log.append(form);root.append(log);
 }
 function homeMessage(message,error=false){const e=mugenNode('p','home-feedback'+(error?' is-error':''),message);e.setAttribute('role','status');screen.prepend(e)}
@@ -322,8 +415,10 @@ function renderMugenDiaryHistory(root){
  const controls=mugenNode('section','card diary-controls'),search=mugenNode('input');search.type='search';search.placeholder='Поиск по записям';search.setAttribute('aria-label','Поиск по записям');search.value=diaryQuery;
  const favorite=mugenButton('Избранное',()=>{diaryFavorite=!diaryFavorite;favorite.setAttribute('aria-pressed',String(diaryFavorite));draw()},'day-chip');favorite.setAttribute('aria-pressed',String(diaryFavorite));
  function filter(label,values,current,change){const select=mugenNode('select');select.setAttribute('aria-label',label);for(const value of ['',...values]){const option=mugenNode('option','',value||label);option.value=value;select.append(option)}select.value=values.includes(current)?current:'';select.onchange=()=>{change(select.value);draw()};return select}
- const tagFilter=filter('Все теги',tags,diaryTag,v=>diaryTag=v),moodFilter=filter('Любое настроение',['Хорошее','Спокойное','Обычное','Грустное','Раздражение'],diaryMood,v=>diaryMood=v);controls.append(search,favorite,tagFilter,moodFilter);root.append(controls);const list=mugenNode('div','diary-list');root.append(list);
- function draw(){list.replaceChildren();const q=diaryQuery.trim().toLocaleLowerCase('ru');const filtered=records.filter(([date,e])=>(!diaryFavorite||e.favorite)&&(!diaryTag||e.tags?.includes(diaryTag))&&(!diaryMood||e.mood===diaryMood)&&(!q||[date,mugenPretty(date),e.note,e.mood,e.flow,...(Array.isArray(e.symptoms)?e.symptoms:[]),...(Array.isArray(e.tags)?e.tags:[])].join(' ').toLocaleLowerCase('ru').includes(q)));if(!filtered.length)list.append(mugenNode('p','home-muted','Записей не найдено.'));for(const [date,e] of filtered){const card=mugenNode('article','card diary-entry'),head=mugenNode('div','diary-entry-head');const star=mugenButton(e.favorite?'★':'☆',()=>{const fresh=storage.read()||{},all=mugenEntries(fresh);if(storage.write({...fresh,entries:{...all,[date]:{...all[date],favorite:!e.favorite}}}))show(2);else homeMessage('Не удалось сохранить.',true)},'day-chip');star.setAttribute('aria-label',e.favorite?'Убрать из избранного':'В избранное');head.append(mugenNode('h2','',mugenPretty(date)),star);card.append(head,mugenNode('p','', [e.mood,e.flow?'Кровотечение: '+e.flow:'',Number.isInteger(e.pain)?'Боль: '+e.pain+'/10':''].filter(Boolean).join(' · ')||'Запись'));if(e.symptoms?.length)card.append(mugenNode('p','home-muted',e.symptoms.join(' · ')));if(e.note)card.append(mugenNode('p','diary-note',e.note));if(e.tags?.length)card.append(mugenNode('p','home-muted',e.tags.map(t=>'#'+t).join(' ')));const actions=mugenNode('div','diary-actions');actions.append(mugenButton('Редактировать',()=>{diaryEditing=date;show(2)},'day-chip'),mugenButton('Удалить',()=>{if(!confirm('Удалить запись за '+mugenPretty(date)+'? Отметка начала менструации сохранится.'))return;const fresh=storage.read()||{},all={...mugenEntries(fresh)},old=all[date];if(old?.periodStart)all[date]={periodStart:true};else delete all[date];if(storage.write({...fresh,entries:all}))show(2);else homeMessage('Не удалось удалить запись.',true)},'day-chip'));card.append(actions);list.append(card)}}
+ const moodCatalog=mugenMoodCatalog(data),moodNames=[...new Set([...moodCatalog.filter(item=>!item.hidden).map(item=>item.name),...records.map(([,e])=>e.mood).filter(v=>typeof v==='string'&&v)])];
+ if(!moodNames.includes(diaryMood))diaryMood='';
+ const tagFilter=filter('Все теги',tags,diaryTag,v=>diaryTag=v),moodFilter=filter('Любое настроение',moodNames,diaryMood,v=>diaryMood=v);controls.append(search,favorite,tagFilter,moodFilter);root.append(controls);const list=mugenNode('div','diary-list');root.append(list);
+ function draw(){list.replaceChildren();const q=diaryQuery.trim().toLocaleLowerCase('ru');const filtered=records.filter(([date,e])=>(!diaryFavorite||e.favorite)&&(!diaryTag||e.tags?.includes(diaryTag))&&(!diaryMood||e.mood===diaryMood)&&(!q||[date,mugenPretty(date),e.note,e.mood,e.flow,...(Array.isArray(e.symptoms)?e.symptoms:[]),...(Array.isArray(e.tags)?e.tags:[])].join(' ').toLocaleLowerCase('ru').includes(q)));if(!filtered.length)list.append(mugenNode('p','home-muted','Записей не найдено.'));for(const [date,e] of filtered){const card=mugenNode('article','card diary-entry'),head=mugenNode('div','diary-entry-head');const star=mugenButton(e.favorite?'★':'☆',()=>{const fresh=storage.read()||{},all=mugenEntries(fresh);if(storage.write({...fresh,entries:{...all,[date]:{...all[date],favorite:!e.favorite}}}))show(2);else homeMessage('Не удалось сохранить.',true)},'day-chip');star.setAttribute('aria-label',e.favorite?'Убрать из избранного':'В избранное');head.append(mugenNode('h2','',mugenPretty(date)),star);card.append(head);if(typeof e.mood==='string'&&e.mood)card.append(mugenMoodLabel(mugenMoodInfo(e.mood,moodCatalog)));const detail=[e.flow?'Кровотечение: '+e.flow:'',Number.isInteger(e.pain)?'Боль: '+e.pain+'/10':''].filter(Boolean).join(' · ');if(detail||!e.mood)card.append(mugenNode('p','',detail||'Запись'));if(e.symptoms?.length)card.append(mugenNode('p','home-muted',e.symptoms.join(' · ')));if(e.note)card.append(mugenNode('p','diary-note',e.note));if(e.tags?.length)card.append(mugenNode('p','home-muted',e.tags.map(t=>'#'+t).join(' ')));const actions=mugenNode('div','diary-actions');actions.append(mugenButton('Редактировать',()=>{diaryEditing=date;show(2)},'day-chip'),mugenButton('Удалить',()=>{if(!confirm('Удалить запись за '+mugenPretty(date)+'? Отметка начала менструации сохранится.'))return;const fresh=storage.read()||{},all={...mugenEntries(fresh)},old=all[date];if(old?.periodStart)all[date]={periodStart:true};else delete all[date];if(storage.write({...fresh,entries:all}))show(2);else homeMessage('Не удалось удалить запись.',true)},'day-chip'));card.append(actions);list.append(card)}}
  search.oninput=()=>{diaryQuery=search.value;draw()};draw();
 }
 
@@ -364,18 +459,18 @@ function mugenTenShadows(header){
 }
 function renderMugenStatistics(root){
  root.classList.add('home-dashboard','stats-dashboard');root.style.setProperty('--phase','#bba0ff');
- const s=mugenStatistics(storage.read()||{},statsMonths),fmt=n=>n===null?'—':Number(n.toFixed(1)).toLocaleString('ru-RU');
+ const data=storage.read()||{},s=mugenStatistics(data,statsMonths),moodCatalog=mugenMoodCatalog(data),fmt=n=>n===null?'—':Number(n.toFixed(1)).toLocaleString('ru-RU');
  const header=mugenNode('section','card stats-header');header.append(mugenNode('h2','','Десять теней'),mugenNode('p','home-muted','Статистика по сохранённым данным'));root.append(header);mugenTenShadows(header);
  function controls(options,current,action){const row=mugenNode('div','stats-controls');options.forEach(([value,label])=>{const b=mugenButton(label,()=>{action(value);show(3)});b.setAttribute('aria-pressed',String(value===current));row.append(b)});root.append(row)}
  controls([[1,'1 месяц'],[3,'3 месяца'],[6,'6 месяцев']],statsMonths,v=>statsMonths=v);
  controls([[0,'Обзор'],[1,'Циклы'],[2,'Симптомы'],[3,'Настроение']],statsTab,v=>statsTab=v);
  const panel=mugenNode('section','card stats-panel');root.append(panel);
  const line=(label,value)=>{const row=mugenNode('div','stats-line');row.append(mugenNode('span','',label),mugenNode('strong','',value));panel.append(row)};
- const bars=(items,empty)=>{if(!items.length){panel.append(mugenNode('p','home-muted',empty));return}const max=Math.max(...items.map(x=>x[1]),1);for(const [label,n] of items){line(label,String(n));const p=mugenNode('progress','stats-bar');p.max=max;p.value=n;p.setAttribute('aria-label',label+': '+n);panel.append(p)}};
+ const bars=(items,empty,withMood=false)=>{if(!items.length){panel.append(mugenNode('p','home-muted',empty));return}const max=Math.max(...items.map(x=>x[1]),1);for(const [label,n] of items){const p=mugenNode('progress','stats-bar');if(withMood){const item=mugenMoodInfo(label,moodCatalog),row=mugenNode('div','stats-line');row.append(mugenMoodLabel(item),mugenNode('strong','',String(n)));panel.append(row);p.className+=' mood-progress';p.style.setProperty('--mood-color',item.color)}else line(label,String(n));p.max=max;p.value=n;p.setAttribute('aria-label',label+': '+n);panel.append(p)}};
  if(statsTab===0){panel.append(mugenNode('h2','','Обзор'));line('Средняя длина завершённых циклов',s.mean===null?'—':fmt(s.mean)+' дн.');line('Завершённые циклы',String(s.cycles.length));line('Отмеченные начала',String(s.starts.length));line('Дни с отмеченным кровотечением',String(s.bleeding));line('Записи дневника',String(s.rows.length));if(s.cycles.length>=2){const a=s.cycles.map(c=>c.length);line('Разброс длительности',Math.min(...a)+'–'+Math.max(...a)+' дн.')}else panel.append(mugenNode('p','home-muted','Для сравнения длительности нужны минимум два завершённых цикла.'));line('Средняя фактическая длительность менструации',s.periodMean===null?'—':fmt(s.periodMean)+' дн.');line('Менструации с отмеченным окончанием',String(s.periods.length))}
  if(statsTab===1){panel.append(mugenNode('h2','','История циклов'));bars(s.cycles.slice().reverse().map(c=>[mugenPretty(mugenDate(c.start))+' — '+mugenPretty(mugenDate(c.end)),c.length]),'Нет завершённых циклов за выбранный период.');panel.append(mugenNode('p','home-muted','Длительность — число дней между отмеченными началами. В период включены циклы, завершившиеся в нём.'))}
  if(statsTab===2){panel.append(mugenNode('h2','','Симптомы'));line('Средняя отмеченная боль',s.pain===null?'—':fmt(s.pain)+' / 10');bars(s.symptoms,'Нет отмеченных симптомов.');panel.append(mugenNode('p','home-muted','Частота — число дней с отметкой симптома.'))}
- if(statsTab===3){panel.append(mugenNode('h2','','Настроение'));bars(s.moods,'Нет записей о настроении.');panel.append(mugenNode('p','home-muted','Частота — число дней с выбранным настроением.'))}
+ if(statsTab===3){panel.append(mugenNode('h2','','Настроение'));bars(s.moods,'Нет записей о настроении.',true);panel.append(mugenNode('p','home-muted','Частота — число дней с выбранным настроением.'))}
  root.append(mugenNode('p','home-muted','Только сохранённые отметки, без прогнозов. Статистика не является диагнозом.'));
 }
 
