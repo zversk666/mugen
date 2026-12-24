@@ -115,3 +115,5 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .home-form,.home-details,.home-action-grid,.home-field{min-width:0;max-width:100%;box-sizing:border-box}.home-field{grid-template-columns:minmax(0,1fr)}input[type=date]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
 
 .cycle-history{display:grid;gap:12px;min-width:0}.cycle-history-row{min-width:0;border:1px solid #ffffff20;border-radius:14px;padding:10px}.cycle-history-row .home-form{margin-top:12px}.cycle-history-row summary{white-space:normal;overflow-wrap:anywhere}
+
+.forecast-panel{display:grid;gap:12px;min-width:0}.forecast-panel .home-muted{margin:0}
