@@ -3,3 +3,38 @@
 nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding progress{width:100%;accent-color:var(--accent);height:8px}.onboarding label{display:grid;gap:8px;margin:16px 0;color:#ddd5ec;font-size:14px}.onboarding input,.onboarding select{min-width:0;width:100%;font:inherit;color:#eee8fa;background:#ffffff0b;border:1px solid #ffffff30;border-radius:12px;padding:12px;color-scheme:dark;font-size:16px}.onboarding-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}.onboarding-actions button{flex:1;padding:8px 12px;border:1px solid #ffffff20;border-radius:12px}.onboarding-actions .primary{background:var(--accent);color:#100d1c;font-weight:600}
 .backup-panel{display:grid;gap:12px;margin-top:24px;border-top:1px solid #ffffff20;padding-top:16px}.backup-panel input,.backup-panel select,.backup-panel button{box-sizing:border-box;width:100%;min-width:0;padding:12px;border:1px solid #ffffff30;border-radius:12px;background:#ffffff0b;color:inherit;font-size:16px;color-scheme:dark}.backup-panel label{display:grid;gap:8px}.backup-panel .prepared-copy{border-color:var(--accent)}
 .backup-group,.restore-preview{display:grid;gap:10px;padding:14px;border:1px solid #ffffff20;border-radius:16px;background:#ffffff06}.backup-group h3,.restore-preview h3{margin:0}.restore-success{border:1px solid var(--accent);display:grid;gap:12px}.restore-success button{padding:10px;border:1px solid var(--accent);border-radius:12px;color:var(--accent)}
+/* MUGEN home: an original quiet cosmic / glass treatment. */
+.home-dashboard{display:grid;gap:14px;min-width:0}
+.home-dashboard .card{margin:0;padding:20px;min-width:0}
+.home-hero{position:relative;text-align:center;overflow:hidden;background:radial-gradient(ellipse at 50% 20%,color-mix(in srgb,var(--phase) 16%,transparent),transparent 65%),#151221}
+.home-date{font-size:13px;margin:0 0 20px;text-transform:capitalize;color:#c6bdd9}
+.home-orbit{width:min(230px,100%);aspect-ratio:1;margin:0 auto 22px;position:relative;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--phase) var(--percentage),#ffffff14 0);box-shadow:0 0 36px color-mix(in srgb,var(--phase) 20%,transparent)}
+.home-orbit::before{content:'';position:absolute;inset:8px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#31264b,#151221 68%);border:1px solid #ffffff20}
+.home-orbit::after{content:'';position:absolute;inset:-9px;border:1px solid color-mix(in srgb,var(--phase) 25%,transparent);border-radius:50%;pointer-events:none}
+.home-orbit-center{z-index:1;display:grid;gap:5px;text-align:center;padding:12px}
+.home-day{font-size:clamp(42px,12vw,62px);line-height:1;font-weight:600;letter-spacing:-.05em;color:#fff;font-variant-numeric:tabular-nums}
+.home-ring-label,.home-label{font-size:12px;color:#c6bdd9}
+.home-phase{font-size:20px;line-height:1.25;color:var(--phase);margin:0}
+.home-muted{font-size:14px;margin:8px 0 16px}
+.home-next{display:grid;gap:6px;border:1px solid #ffffff18;border-radius:16px;background:#ffffff06;padding:14px;text-align:left}
+.home-next strong{font-size:17px;font-weight:600}
+.home-disclaimer{font-size:11px;line-height:1.5;margin:12px 0 0}
+.home-actions h2,.home-log h2{margin:0 0 16px;font-size:19px}
+.home-action-grid,.home-form,.home-log-grid{display:grid;gap:12px;min-width:0}
+.home-button{display:block;width:100%;min-height:44px;padding:12px 10px;border:1px solid #ffffff26;border-radius:13px;background:#ffffff06;color:#eee8fa;text-align:center;font-weight:500;line-height:1.35}
+.home-button.primary{background:var(--phase);color:#171321;border:0;font-weight:650}
+.home-button:disabled{opacity:.6;cursor:default}
+.home-details summary{cursor:pointer;list-style:none}
+.home-details summary::-webkit-details-marker{display:none}
+.home-details[open] .home-form{margin-top:12px}
+.home-field{display:grid;gap:7px;min-width:0;font-size:12px;color:#c6bdd9}
+.home-field input,.home-field select,.home-field textarea{display:block;width:100%;max-width:100%;min-width:0;min-height:44px;font:inherit;font-size:16px;color:#eee8fa;border:1px solid #ffffff26;border-radius:12px;background:#ffffff0b;padding:10px;color-scheme:dark}
+.home-field textarea{resize:vertical}
+.home-log-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.home-log-grid .home-field:last-child{grid-column:1/-1}
+.home-status{font-size:13px;color:var(--phase);margin:0}
+.home-status:empty{display:none}
+.home-feedback{padding:12px;border:1px solid var(--accent);border-radius:12px;color:var(--accent);font-size:14px}
+.home-feedback.is-error{color:#f695a9}
+@media(max-width:360px){.home-dashboard .card{padding:16px}.home-log-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.home-dashboard *{animation:none!important}}
