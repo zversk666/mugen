@@ -41,13 +41,26 @@ const mugenPhaseInfo={
 function mugenNode(tag,cls,content){const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=content;return e}
 function mugenButton(label,action,cls='home-button'){const b=mugenNode('button',cls,label);b.type='button';b.onclick=action;return b}
 function mugenEntries(data){return data.entries&&typeof data.entries==='object'&&!Array.isArray(data.entries)?data.entries:{}}
+function mugenPurpleRing(ring){
+ if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
+ let timer=null,origin=null,active=false;
+ const allowed=()=>{const a=storage.read()?.appearance||{};return a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+ const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
+ function play(){cancel();if(active||!ring.isConnected||!allowed())return;active=true;const effect=mugenNode('span','hollow-purple');effect.setAttribute('aria-hidden','true');effect.dataset.level=storage.read()?.appearance?.motion||'normal';for(const cls of ['purple-blue','purple-red','purple-core','purple-wave'])effect.append(mugenNode('span',cls));ring.append(effect);setTimeout(()=>{effect.remove();active=false},1550)}
+ ring.addEventListener('pointerdown',e=>{cancel();if(!e.isPrimary||e.button!==0||!allowed())return;origin=[e.clientX,e.clientY];timer=setTimeout(play,1000)});
+ ring.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel()});
+ for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
+ ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
+ ring.tabIndex=0;ring.setAttribute('role','button');ring.setAttribute('aria-label','Кольцо цикла. Удерживай для Пурпурного.');
+ ring.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat&&allowed()){e.preventDefault();play()}});
+}
 function renderMugenHome(root){
   const today=mugenDay(),data=storage.read()||{},cycle=mugenCycle(data,today),phase=mugenPhaseInfo[cycle.phase],entry=mugenEntries(data)[today]||{};
   root.classList.add('home-dashboard');root.style.setProperty('--phase',data.themeMode==='fixed'?'var(--accent)':phase[2]);
   const top=mugenNode('section','home-hero card');
   const date=mugenNode('p','home-date',new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}));top.append(date);
   const ring=mugenNode('div','home-orbit');ring.style.setProperty('--percentage',cycle.progress+'%');
-  const center=mugenNode('div','home-orbit-center');center.append(mugenNode('span','home-ring-label',cycle.phase==='overdue'?'Дней с начала': 'День цикла'),mugenNode('strong','home-day',cycle.day===null?'—':String(cycle.day)),mugenNode('span','home-ring-label',cycle.length!==null&&cycle.phase!=='overdue'?'из '+cycle.length+' · оценка':'от последней отметки'));ring.append(center);top.append(ring,mugenNode('h2','home-phase',phase[0]),mugenNode('p','home-muted',phase[1]));
+  const center=mugenNode('div','home-orbit-center');center.append(mugenNode('span','home-ring-label',cycle.phase==='overdue'?'Дней с начала': 'День цикла'),mugenNode('strong','home-day',cycle.day===null?'—':String(cycle.day)),mugenNode('span','home-ring-label',cycle.length!==null&&cycle.phase!=='overdue'?'из '+cycle.length+' · оценка':'от последней отметки'));ring.append(center);mugenPurpleRing(ring);top.append(ring,mugenNode('h2','home-phase',phase[0]),mugenNode('p','home-muted',phase[1]));
   const next=mugenNode('div','home-next');next.append(mugenNode('span','home-label','Следующая менструация'));
   const nextText=cycle.remaining===null?'Недостаточно данных':cycle.remaining<0?'Прогноз был на '+mugenPretty(cycle.next):cycle.remaining===0?'Ожидается сегодня':mugenPretty(cycle.next)+' · через '+cycle.remaining+' дн.';
   next.append(mugenNode('strong','',nextText));top.append(next);
