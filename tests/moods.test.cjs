@@ -1,0 +1,77 @@
+const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+class Node{
+ constructor(tag){this.tagName=tag;this.children=[];this.attrs={};this.styles={};this.style={setProperty:(key,value)=>this.styles[key]=value};this.classList={add(){}};this.value='';this.textContent=''}
+ append(...nodes){this.children.push(...nodes)}
+ replaceChildren(...nodes){this.children=nodes}
+ setAttribute(k,v){this.attrs[k]=v}
+}
+const walk=node=>[node,...node.children.flatMap(walk)];
+const today='2026-12-24',past='2026-12-23',older='2026-12-22';
+const previous={mood:'Спокойное',symptoms:['Усталость'],note:'История',updatedAt:'2026-12-23T12:00:00Z'};
+let data={theme:2,symptomCatalog:[{name:'Мой симптом',hidden:false}],periodStarts:['2026-12-15'],entries:{[past]:previous,[older]:{mood:'Прежнее настроение',updatedAt:'2026-12-22T12:00:00Z'}}},fail=false;
+const context=vm.createContext({document:{createElement:t=>new Node(t)},storage:{read:()=>JSON.parse(JSON.stringify(data)),write:v=>{if(fail)return false;data=JSON.parse(JSON.stringify(v));return true}},console});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../home.js'),'utf8'),context);
+const run=code=>vm.runInContext(code,context);
+const catalog=()=>JSON.parse(run('JSON.stringify(mugenMoodCatalog(storage.read()))'));
+const diary=(date=today)=>{context.root=new Node('section');run('renderMugenDiary(root,'+JSON.stringify(date)+')');return context.root};
+const settings=()=>{context.root=new Node('section');run('mugenMoodSettings(root)');return context.root};
+const node=(root,match)=>{const found=walk(root).find(match);assert(found,'expected node');return found};
+const btn=(root,text)=>node(root,n=>n.tagName==='button'&&n.textContent===text);
+const byLabel=(root,label)=>node(root,n=>n.attrs['aria-label']===label);
+const input=root=>byLabel(root,'Название нового настроения');
+const choices=root=>node(root,n=>n.className==='mood-choices').children;
+const submit=root=>node(root,n=>n.tagName==='form').onsubmit({preventDefault(){}});
+const hasChoice=(root,name)=>choices(root).some(n=>n.attrs['aria-label']===name);
+assert.deepEqual(catalog().map(x=>x.name),['Хорошее','Спокойное','Обычное','Грустное','Раздражение']);
+assert.equal(data.moodCatalog,undefined);
+let root=diary();
+assert.equal(btn(root,'Не отмечено').attrs['aria-pressed'],'true');
+byLabel(root,'Хорошее').onclick();assert.equal(byLabel(root,'Хорошее').attrs['aria-pressed'],'true');
+byLabel(root,'Спокойное').onclick();assert.equal(byLabel(root,'Хорошее').attrs['aria-pressed'],'false');assert.equal(byLabel(root,'Спокойное').attrs['aria-pressed'],'true');
+const note=node(root,n=>n.tagName==='textarea');note.value='Не потерять черновик';
+btn(root,'Усталость').onclick();input(root).value='  Очень   бодро  ';
+byLabel(root,'Символ').value='✧';byLabel(root,'Цвет').value='#b3df8a';byLabel(root,'Цвет').onchange();
+assert.equal(node(root,n=>n.className==='mood-preview').children[0].children[0].styles['--mood-color'],'#b3df8a');
+btn(root,'+ Добавить настроение').onclick();
+assert.deepEqual(catalog().at(-1),{name:'Очень бодро',icon:'✧',color:'#b3df8a',hidden:false});
+assert.equal(byLabel(root,'Очень бодро').attrs['aria-pressed'],'true');assert.equal(note.value,'Не потерять черновик');assert(!data.entries[today]);
+input(root).value='ОЧЕНЬ БОДРО';btn(root,'+ Добавить настроение').onclick();assert.equal(catalog().length,6);
+assert.match(node(root,n=>n.className==='home-muted mood-status').textContent,/уже есть/);
+submit(root);assert.equal(data.entries[today].mood,'Очень бодро');assert.equal(data.entries[today].note,note.value);assert.deepEqual(data.entries[today].symptoms,['Усталость']);
+assert.deepEqual(data.entries[past],previous);assert.equal(data.theme,2);assert.deepEqual(data.periodStarts,['2026-12-15']);assert.deepEqual(data.symptomCatalog,[{name:'Мой симптом',hidden:false}]);
+root=diary();assert.equal(byLabel(root,'Очень бодро').attrs['aria-pressed'],'true');
+assert.equal(byLabel(root,'Очень бодро').styles['--mood-color'],'#b3df8a');
+let config=settings();
+assert.equal(byLabel(config,'Поднять настроение: Хорошее').disabled,true);
+assert.equal(byLabel(config,'Опустить настроение: Очень бодро').disabled,true);
+byLabel(config,'Поднять настроение: Очень бодро').onclick();assert.equal(catalog().at(-2).name,'Очень бодро');
+byLabel(config,'Скрыть настроение: Спокойное').onclick();
+root=diary(past);assert.equal(byLabel(root,'Спокойное (из сохранённой записи)').attrs['aria-pressed'],'true');submit(root);assert.equal(data.entries[past].mood,'Спокойное');
+root=diary('2026-12-21');assert(!hasChoice(root,'Спокойное'));
+root=diary(older);assert.equal(byLabel(root,'Прежнее настроение (из сохранённой записи)').attrs['aria-pressed'],'true');submit(root);assert.equal(data.entries[older].mood,'Прежнее настроение');
+let stats=JSON.parse(run('JSON.stringify(mugenStatistics(storage.read(),3,"'+today+'"))'));
+assert.deepEqual(stats.moods.find(([name])=>name==='Спокойное'),['Спокойное',1]);assert.deepEqual(stats.moods.find(([name])=>name==='Очень бодро'),['Очень бодро',1]);assert.deepEqual(stats.moods.find(([name])=>name==='Прежнее настроение'),['Прежнее настроение',1]);
+config=settings();const row=node(config,n=>n.className==='mood-setting-row'&&walk(n).some(x=>x.textContent==='Очень бодро'));
+byLabel(row,'Символ').value='♡';byLabel(row,'Цвет').value='#ffa9d0';btn(row,'Сохранить оформление').onclick();
+assert.deepEqual(catalog().find(x=>x.name==='Очень бодро'),{name:'Очень бодро',icon:'♡',color:'#ffa9d0',hidden:false});assert.equal(data.entries[today].mood,'Очень бодро');
+root=diary();assert.equal(byLabel(root,'Очень бодро').styles['--mood-color'],'#ffa9d0');
+config=settings();byLabel(config,'Показать настроение: Спокойное').onclick();assert.equal(catalog().find(x=>x.name==='Спокойное').hidden,false);
+byLabel(config,'Скрыть настроение: Очень бодро').onclick();
+root=diary();input(root).value='очень бодро';let prevented=false;
+input(root).onkeydown({key:'Enter',isComposing:false,preventDefault(){prevented=true}});
+assert(prevented);assert.equal(catalog().find(x=>x.name==='Очень бодро').hidden,false);assert.equal(catalog().length,6);assert.equal(catalog().find(x=>x.name==='Очень бодро').icon,'♡');
+root=diary();btn(root,'Не отмечено').onclick();submit(root);assert.equal(data.entries[today].mood,null);
+const before=JSON.stringify(data);fail=true;
+input(root).value='Новый вариант';btn(root,'+ Добавить настроение').onclick();assert.equal(JSON.stringify(data),before);assert(!hasChoice(root,'Новый вариант'));
+config=settings();byLabel(config,'Скрыть настроение: Спокойное').onclick();assert.equal(JSON.stringify(data),before);
+assert.match(node(config,n=>n.className==='home-muted mood-status'&&n.textContent.startsWith('Не удалось')).textContent,/Не удалось/);
+fail=false;
+assert.equal(run('mugenAddMood(" ").ok'),false);assert.equal(run('mugenAddMood("x".repeat(61)).ok'),false);
+assert.equal(run('mugenAddMood("<b>текст</b>","<img>","url(evil)").ok'),true);
+const item=catalog().at(-1);assert.deepEqual(item,{name:'<b>текст</b>',icon:'✦',color:'#bba0ff',hidden:false});
+root=diary();assert.equal(byLabel(root,'<b>текст</b>').children[0].children[1].textContent,'<b>текст</b>');
+const malformed=JSON.parse(run('JSON.stringify(mugenMoodCatalog({moodCatalog:[null,{name:" "},{name:"Грустное",hidden:true,icon:"bad",color:"bad"},{name:"грустное"}]}))'));
+assert.equal(malformed.length,5);assert.deepEqual(malformed[0],{name:'Грустное',hidden:true,icon:'☁︎',color:'#9cbcff'});
+for(let i=catalog().length;i<40;i++)assert.equal(run('mugenAddMood("Тест '+i+'").ok'),true);
+assert.equal(run('mugenAddMood("Лишний").ok'),false);
+console.log('PASS: moods defaults, single selection, custom symbol and color, draft preservation, duplicates, save/reload, hiding, reordering, old entries, analytics, style edit, clearing, failed writes, validation and limit.');
