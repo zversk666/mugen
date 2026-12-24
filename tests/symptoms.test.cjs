@@ -1,0 +1,75 @@
+const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+class Node{
+ constructor(tag){this.tagName=tag;this.children=[];this.attrs={};this.style={setProperty(){}};this.classList={add(){}};this.value='';this.textContent=''}
+ append(...nodes){this.children.push(...nodes)}
+ replaceChildren(...nodes){this.children=nodes}
+ setAttribute(k,v){this.attrs[k]=v}
+}
+const walk=node=>[node,...node.children.flatMap(walk)];
+const today='2026-12-24',past='2026-12-23';
+const previous={symptoms:['Усталость','Старый симптом'],note:'История',updatedAt:'2026-12-23T12:00:00Z'};
+let data={theme:2,periodStarts:['2026-12-15'],entries:{[past]:previous}},fail=false;
+const context=vm.createContext({document:{createElement:t=>new Node(t)},storage:{read:()=>JSON.parse(JSON.stringify(data)),write:v=>{if(fail)return false;data=JSON.parse(JSON.stringify(v));return true}},console});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../home.js'),'utf8'),context);
+const run=code=>vm.runInContext(code,context);
+const getCatalog=()=>JSON.parse(run('JSON.stringify(mugenSymptomCatalog(storage.read()))'));
+const diary=(date=today)=>{context.root=new Node('section');run('renderMugenDiary(root,'+JSON.stringify(date)+')');return context.root};
+const settings=()=>{context.root=new Node('section');run('mugenSymptomSettings(root)');return context.root};
+const node=(root,match)=>{const found=walk(root).find(match);assert(found,'expected node');return found};
+const btn=(root,text)=>node(root,n=>n.tagName==='button'&&n.textContent===text);
+const byLabel=(root,label)=>node(root,n=>n.attrs['aria-label']===label);
+const input=root=>byLabel(root,'Название нового симптома');
+const list=root=>node(root,n=>n.className==='symptom-chips');
+const choices=root=>list(root).children.filter(n=>n.tagName==='button').map(n=>n.textContent);
+const submit=root=>node(root,n=>n.tagName==='form').onsubmit({preventDefault(){}});
+assert.equal(getCatalog().length,8);
+assert.equal(data.symptomCatalog,undefined);
+let root=diary();
+const note=node(root,n=>n.tagName==='textarea');note.value='Не потерять черновик';
+btn(root,'Усталость').onclick();input(root).value='  Боль   в ногах  ';btn(root,'+ Добавить').onclick();
+assert.equal(getCatalog().at(-1).name,'Боль в ногах');
+assert.equal(btn(root,'Боль в ногах').attrs['aria-pressed'],'true');
+assert.equal(btn(root,'Усталость').attrs['aria-pressed'],'true');
+assert.equal(note.value,'Не потерять черновик');assert(!data.entries[today]);
+input(root).value='БОЛЬ В НОГАХ';btn(root,'+ Добавить').onclick();assert.equal(getCatalog().length,9);
+assert.match(node(root,n=>n.className==='home-muted symptom-status').textContent,/уже есть/);
+submit(root);assert.deepEqual(data.entries[today].symptoms,['Усталость','Боль в ногах']);assert.equal(data.entries[today].note,note.value);
+assert.deepEqual(data.entries[past],previous);assert.equal(data.theme,2);assert.deepEqual(data.periodStarts,['2026-12-15']);
+root=diary();assert.equal(btn(root,'Боль в ногах').attrs['aria-pressed'],'true');
+let config=settings();
+assert.equal(byLabel(config,'Поднять: Усталость').disabled,true);
+assert.equal(byLabel(config,'Опустить: Боль в ногах').disabled,true);
+byLabel(config,'Скрыть: Усталость').onclick();
+byLabel(config,'Поднять: Боль в ногах').onclick();
+assert.equal(getCatalog()[0].hidden,true);assert.equal(getCatalog().at(-2).name,'Боль в ногах');
+assert.deepEqual(data.entries[past],previous);
+root=diary(today);assert.equal(btn(root,'Усталость').attrs['aria-pressed'],'true');assert.match(btn(root,'Усталость').className,/symptom-previous/);
+submit(root);assert(data.entries[today].symptoms.includes('Усталость'));
+root=diary('2026-12-22');assert(!choices(root).includes('Усталость'));assert(choices(root).includes('Боль в ногах'));
+root=diary(past);assert.equal(btn(root,'Старый симптом').attrs['aria-pressed'],'true');
+node(root,n=>n.tagName==='textarea').value='Изменено';submit(root);assert.deepEqual(data.entries[past].symptoms,previous.symptoms);
+const stats=JSON.parse(run('JSON.stringify(mugenStatistics(storage.read(),3,"'+today+'"))'));
+assert.deepEqual(stats.symptoms.find(([name])=>name==='Усталость'),['Усталость',2]);
+assert.deepEqual(stats.symptoms.find(([name])=>name==='Боль в ногах'),['Боль в ногах',1]);
+root=diary(past);btn(root,'Усталость').onclick();assert(!choices(root).includes('Усталость'));submit(root);assert.deepEqual(data.entries[past].symptoms,['Старый симптом']);
+config=settings();byLabel(config,'Показать: Усталость').onclick();assert.equal(getCatalog()[0].hidden,false);
+byLabel(config,'Скрыть: Боль в ногах').onclick();
+root=diary(today);input(root).value='боль в ногах';let prevented=false;
+input(root).onkeydown({key:'Enter',isComposing:false,preventDefault(){prevented=true}});
+assert(prevented);assert.equal(getCatalog().find(x=>x.name==='Боль в ногах').hidden,false);assert.equal(getCatalog().length,9);
+assert.equal(btn(root,'Боль в ногах').attrs['aria-pressed'],'true');
+const before=JSON.stringify(data);fail=true;
+input(root).value='Новый симптом';btn(root,'+ Добавить').onclick();assert.equal(JSON.stringify(data),before);assert(!choices(root).includes('Новый симптом'));
+config=settings();byLabel(config,'Скрыть: Усталость').onclick();assert.equal(JSON.stringify(data),before);
+assert.match(node(config,n=>n.className==='home-muted symptom-status'&&n.textContent.startsWith('Не удалось')).textContent,/Не удалось/);
+fail=false;
+assert.equal(run('mugenAddSymptom(" ").ok'),false);
+assert.equal(run('mugenAddSymptom("x".repeat(61)).ok'),false);
+assert.equal(run('mugenAddSymptom("__proto__").ok'),true);
+assert.equal(run('mugenAddSymptom("<b>текст</b>").ok'),true);
+root=diary();assert.equal(btn(root,'<b>текст</b>').textContent,'<b>текст</b>');
+const malformed=JSON.parse(run('JSON.stringify(mugenSymptomCatalog({symptomCatalog:[null,{name:" "},{name:"Акне",hidden:true},{name:"акне"}]}))'));
+assert.equal(malformed.length,8);assert.equal(malformed[0].hidden,true);
+for(let i=getCatalog().length;i<80;i++)assert.equal(run('mugenAddSymptom("Тест '+i+'").ok'),true);
+assert.equal(run('mugenAddSymptom("Лишний").ok'),false);
+console.log('PASS: default catalog, custom symptoms, whitespace/case duplicates, unsaved draft, persistence, hide/restore, order, legacy symptoms, historical stats, storage failure, validation and catalog limit.');

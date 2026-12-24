@@ -127,6 +127,59 @@ const mugenPhaseInfo={
 function mugenNode(tag,cls,content){const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=content;return e}
 function mugenButton(label,action,cls='home-button'){const b=mugenNode('button',cls,label);b.type='button';b.onclick=action;return b}
 function mugenEntries(data){return data.entries&&typeof data.entries==='object'&&!Array.isArray(data.entries)?data.entries:{}}
+/* The catalog controls available choices, not historical diary records. */
+const mugenDefaultSymptoms=Object.freeze(['Усталость','Спазмы','Головная боль','Вздутие','Тошнота','Боль в спине','Чувствительность груди','Акне']);
+function mugenSymptomName(value){return typeof value==='string'?value.trim().replace(/\s+/g,' '):''}
+function mugenSymptomKey(value){return mugenSymptomName(value).normalize('NFC').toLocaleLowerCase('ru')}
+function mugenSymptomCatalog(data={}){
+ const catalog=[],seen=new Set();
+ const append=(name,hidden)=>{name=mugenSymptomName(name);const key=mugenSymptomKey(name);if(!key||name.length>60||seen.has(key))return;seen.add(key);catalog.push({name,hidden:hidden===true})};
+ for(const item of Array.isArray(data?.symptomCatalog)?data.symptomCatalog:[])if(item&&typeof item==='object')append(item.name,item.hidden);
+ for(const name of mugenDefaultSymptoms)append(name,false);
+ return catalog;
+}
+function mugenAddSymptom(value){
+ const name=mugenSymptomName(value);
+ if(!name||name.length>60)return {ok:false,message:'Введи название от 1 до 60 символов.'};
+ const fresh=storage.read()||{},catalog=mugenSymptomCatalog(fresh),existing=catalog.find(item=>mugenSymptomKey(item.name)===mugenSymptomKey(name));
+ if(existing&&!existing.hidden)return {ok:false,message:'Такой симптом уже есть.'};
+ if(existing)existing.hidden=false;
+ else{if(catalog.length>=80)return {ok:false,message:'Достигнут лимит: 80 симптомов.'};catalog.push({name,hidden:false})}
+ if(!storage.write({...fresh,symptomCatalog:catalog}))return {ok:false,message:'Не удалось сохранить симптом.'};
+ return {ok:true,name:existing?existing.name:name,message:existing?'Симптом снова доступен.':'Симптом добавлен.'};
+}
+function mugenSymptomAddControl(onAdded){
+ const box=mugenNode('div','symptom-add'),input=mugenNode('input'),status=mugenNode('p','home-muted symptom-status');
+ input.type='text';input.maxLength=60;input.placeholder='Название симптома';input.setAttribute('aria-label','Название нового симптома');
+ status.setAttribute('role','status');
+ function add(){const result=mugenAddSymptom(input.value);status.textContent=result.message;if(result.ok){input.value='';onAdded(result.name)}}
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();add()}};
+ box.append(input,mugenButton('+ Добавить',add,'day-chip'),status);return box;
+}
+function mugenSymptomSettings(root){
+ const panel=mugenNode('section','symptom-settings'),list=mugenNode('div','symptom-list'),status=mugenNode('p','home-muted symptom-status');
+ status.setAttribute('role','status');
+ panel.append(mugenNode('h2','','Симптомы дневника'),mugenNode('p','home-muted','Скрытие не удаляет симптомы из прошлых записей и статистики.'),mugenSymptomAddControl(()=>{status.textContent='';draw()}),list,status);
+ function change(name,action){
+  const fresh=storage.read()||{},catalog=mugenSymptomCatalog(fresh),i=catalog.findIndex(item=>item.name===name);
+  if(i<0){draw();return}
+  if(action==='toggle')catalog[i].hidden=!catalog[i].hidden;
+  else{const j=i+action;if(j<0||j>=catalog.length)return;[catalog[i],catalog[j]]=[catalog[j],catalog[i]]}
+  if(!storage.write({...fresh,symptomCatalog:catalog})){status.textContent='Не удалось сохранить настройки.';return}
+  status.textContent='Настройки симптомов сохранены.';draw();
+ }
+ function draw(){
+  list.replaceChildren();const catalog=mugenSymptomCatalog(storage.read());
+  catalog.forEach((item,i)=>{
+   const row=mugenNode('div','symptom-setting-row'),name=mugenNode('span','symptom-name',item.name),actions=mugenNode('div','symptom-actions');
+   if(item.hidden)name.append(mugenNode('span','home-muted symptom-hidden-label','Скрыт'));
+   const up=mugenButton('↑',()=>change(item.name,-1),'day-chip'),down=mugenButton('↓',()=>change(item.name,1),'day-chip'),toggle=mugenButton(item.hidden?'Показать':'Скрыть',()=>change(item.name,'toggle'),'day-chip');
+   up.setAttribute('aria-label','Поднять: '+item.name);down.setAttribute('aria-label','Опустить: '+item.name);toggle.setAttribute('aria-label',(item.hidden?'Показать: ':'Скрыть: ')+item.name);
+   up.disabled=i===0;down.disabled=i===catalog.length-1;actions.append(up,down,toggle);row.append(name,actions);list.append(row);
+  });
+ }
+ draw();root.append(panel);
+}
 function mugenPurpleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
  let timer=null,origin=null,active=false;
@@ -191,7 +244,24 @@ function renderMugenDiary(root,today=mugenDay(),onSaved=null){
   const [flowLabel,flow]=selectField('Кровотечение',flowOptions,entry.flow),[moodLabel,mood]=selectField('Настроение',moodOptions,entry.mood);
   const [painLabel,pain]=selectField('Боль, 0–10',Array.from({length:11},(_,i)=>String(i)),Number.isInteger(entry.pain)?String(entry.pain):'');
   const grid=mugenNode('div','home-log-grid');grid.append(flowLabel,moodLabel,painLabel);form.append(grid);
-  const symptoms=['Усталость','Спазмы','Головная боль','Вздутие','Тошнота','Боль в спине','Чувствительность груди','Акне'];const selectedSymptoms=new Set(Array.isArray(entry.symptoms)?entry.symptoms.filter(x=>symptoms.includes(x)):[]);const symptomGroup=mugenNode('fieldset','day-symptoms');symptomGroup.append(mugenNode('legend','','Симптомы'));for(const name of symptoms){const chip=mugenButton(name,()=>{if(selectedSymptoms.has(name))selectedSymptoms.delete(name);else selectedSymptoms.add(name);chip.setAttribute('aria-pressed',String(selectedSymptoms.has(name)))},'day-chip');chip.setAttribute('aria-pressed',String(selectedSymptoms.has(name)));symptomGroup.append(chip)}form.append(symptomGroup);
+  const selectedSymptoms=new Set(Array.isArray(entry.symptoms)?entry.symptoms.filter(x=>typeof x==='string'):[]);
+  const symptomGroup=mugenNode('fieldset','day-symptoms'),chips=mugenNode('div','symptom-chips');
+  symptomGroup.append(mugenNode('legend','','Симптомы'),chips);
+  function drawSymptoms(){
+   chips.replaceChildren();
+   const visible=mugenSymptomCatalog(storage.read()).filter(item=>!item.hidden).map(item=>item.name);
+   for(const name of new Set([...visible,...selectedSymptoms])){
+    const hidden=!visible.includes(name),chip=mugenButton(name,()=>{
+     if(selectedSymptoms.has(name))selectedSymptoms.delete(name);else selectedSymptoms.add(name);
+     if(hidden)drawSymptoms();else chip.setAttribute('aria-pressed',String(selectedSymptoms.has(name)));
+    },'day-chip'+(hidden?' symptom-previous':''));
+    chip.setAttribute('aria-pressed',String(selectedSymptoms.has(name)));
+    if(hidden)chip.setAttribute('aria-label',name+' (из сохранённой записи)');
+    chips.append(chip);
+   }
+   if(!visible.length&&!selectedSymptoms.size)chips.append(mugenNode('p','home-muted','Все симптомы скрыты. Добавь свой или верни их в настройках.'));
+  }
+  symptomGroup.append(mugenSymptomAddControl(name=>{selectedSymptoms.add(name);drawSymptoms()}));drawSymptoms();form.append(symptomGroup);
   const tagLabel=mugenNode('label','home-field','Теги через запятую'),tagInput=mugenNode('input');tagInput.type='text';tagInput.maxLength=240;tagInput.value=Array.isArray(entry.tags)?entry.tags.join(', '):'';tagLabel.append(tagInput);form.append(tagLabel);
   const noteLabel=mugenNode('label','home-field','Заметка');
   const note=mugenNode('textarea');note.rows=2;note.maxLength=4000;note.placeholder='Как ты себя сегодня чувствуешь?';note.value=typeof entry.note==='string'?entry.note:'';noteLabel.append(note);form.append(noteLabel);
@@ -247,7 +317,7 @@ function renderMugenDiaryHistory(root){
  const header=mugenNode('section','card diary-header');header.append(calendarIcon('log','diary-emblem'),mugenNode('h2','','Личный дневник'),mugenNode('p','home-muted','Твои записи и самочувствие'),mugenButton(entries[today]?.updatedAt?'Запись за сегодня':'Новая запись',()=>{diaryEditing=today;show(2)},'home-button primary'));root.append(header);
  if(diaryEditing){const editor=mugenNode('section','card');editor.append(mugenButton('Назад к записям',()=>{diaryEditing=null;show(2)}));renderMugenDiary(editor,diaryEditing,()=>{diaryEditing=null;show(2);homeMessage('Запись сохранена.')});root.append(editor);return}
  const tabs=mugenNode('div','diary-tabs');for(const [id,label] of [['records','Записи'],['analytics','Аналитика'],['tags','Теги']]){const btn=mugenButton(label,()=>{diaryTab=id;show(2)},'day-chip');btn.setAttribute('aria-pressed',String(diaryTab===id));tabs.append(btn)}root.append(tabs);
- if(diaryTab==='analytics'){const panel=mugenNode('section','card');const recent=records.filter(([d])=>mugenOrdinal(today)-mugenOrdinal(d)<30),pain=recent.map(([,e])=>e.pain).filter(Number.isInteger);panel.append(mugenNode('h2','','Последние 30 дней'),mugenNode('p','','Записей: '+recent.length),mugenNode('p','','Средняя отмеченная боль: '+(pain.length?(pain.reduce((a,b)=>a+b,0)/pain.length).toFixed(1)+'/10':'—')));const counts={};for(const [,e] of recent)for(const symptom of Array.isArray(e.symptoms)?e.symptoms:[])counts[symptom]=(counts[symptom]||0)+1;for(const [name,count] of Object.entries(counts).sort((a,b)=>b[1]-a[1]))panel.append(mugenNode('p','',name+' · '+count+' дн.'));panel.append(mugenNode('p','home-disclaimer','Это сводка записей, а не медицинская оценка.'));root.append(panel);return}
+ if(diaryTab==='analytics'){const panel=mugenNode('section','card');const recent=records.filter(([d])=>mugenOrdinal(today)-mugenOrdinal(d)<30),pain=recent.map(([,e])=>e.pain).filter(Number.isInteger);panel.append(mugenNode('h2','','Последние 30 дней'),mugenNode('p','','Записей: '+recent.length),mugenNode('p','','Средняя отмеченная боль: '+(pain.length?(pain.reduce((a,b)=>a+b,0)/pain.length).toFixed(1)+'/10':'—')));const counts=Object.create(null);for(const [,e] of recent)for(const symptom of Array.isArray(e.symptoms)?e.symptoms:[])counts[symptom]=(counts[symptom]||0)+1;for(const [name,count] of Object.entries(counts).sort((a,b)=>b[1]-a[1]))panel.append(mugenNode('p','',name+' · '+count+' дн.'));panel.append(mugenNode('p','home-disclaimer','Это сводка записей, а не медицинская оценка.'));root.append(panel);return}
  if(diaryTab==='tags'){const panel=mugenNode('section','card');panel.append(mugenNode('h2','','Мои теги'));if(!tags.length)panel.append(mugenNode('p','home-muted','Добавь теги при создании или редактировании записи.'));for(const tag of tags)panel.append(mugenButton(tag+' · '+records.filter(([,e])=>Array.isArray(e.tags)&&e.tags.includes(tag)).length,()=>{diaryTag=tag;diaryTab='records';show(2)},'day-chip'));root.append(panel);return}
  const controls=mugenNode('section','card diary-controls'),search=mugenNode('input');search.type='search';search.placeholder='Поиск по записям';search.setAttribute('aria-label','Поиск по записям');search.value=diaryQuery;
  const favorite=mugenButton('Избранное',()=>{diaryFavorite=!diaryFavorite;favorite.setAttribute('aria-pressed',String(diaryFavorite));draw()},'day-chip');favorite.setAttribute('aria-pressed',String(diaryFavorite));

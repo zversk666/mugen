@@ -117,3 +117,20 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .cycle-history{display:grid;gap:12px;min-width:0}.cycle-history-row{min-width:0;border:1px solid #ffffff20;border-radius:14px;padding:10px}.cycle-history-row .home-form{margin-top:12px}.cycle-history-row summary{white-space:normal;overflow-wrap:anywhere}
 
 .forecast-panel{display:grid;gap:12px;min-width:0}.forecast-panel .home-muted{margin:0}
+
+/* Personal symptom catalog: compact controls that also fit narrow iPhones. */
+.day-symptoms{display:grid;gap:10px;width:100%;min-width:0}
+.symptom-chips{display:flex;flex-wrap:wrap;gap:7px;min-width:0}
+.symptom-chips .day-chip{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.symptom-chips .symptom-previous{border-style:dashed}
+.symptom-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0}
+.symptom-add input{min-width:0;width:100%;max-width:100%;min-height:44px;box-sizing:border-box;font-size:16px}
+.symptom-add button,.symptom-actions button{min-height:44px;min-width:44px;width:auto;margin:0}
+.symptom-status{grid-column:1/-1;margin:0;overflow-wrap:anywhere}
+.symptom-status:empty{display:none}
+.symptom-settings,.symptom-list{display:grid;gap:10px;min-width:0}
+.symptom-setting-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff15;min-width:0}
+.symptom-name{flex:1 1 108px;min-width:0;overflow-wrap:anywhere}
+.symptom-hidden-label{display:block;font-size:12px}
+.symptom-actions{display:flex;gap:5px;flex-wrap:wrap;max-width:100%}
+.symptom-actions button:disabled{opacity:.35}
