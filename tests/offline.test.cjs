@@ -21,7 +21,7 @@ async function lifecycle(name){let result;listeners[name]({waitUntil:p=>{result=
 async function offlineFetch(relative,mode='same-origin'){let response;listeners.fetch({request:{url:key(relative),method:'GET',mode},respondWith:p=>{response=p}});return response;}
 (async()=>{
  await lifecycle('install');await lifecycle('activate');
- assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v9']);
+ assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v9.1']);
  for(const name of ['sukuna','gojo','nobara','itadori']){
   const file='assets/calendar/'+name+'.webp',response=await offlineFetch(file);
   assert(Buffer.isBuffer(response),file+' must be returned from cache');
