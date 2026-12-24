@@ -79,10 +79,28 @@ function mugenEndControl(data,today){
  if(end!==null)box.append(mugenButton('Удалить отметку окончания',()=>{if(!confirm('Удалить отметку окончания?'))return;const fresh=storage.read()||{},ends={...fresh.periodEnds};delete ends[start];if(storage.write({...fresh,periodEnds:ends})){show(0);homeMessage('Отметка окончания удалена.')}else status.textContent='Не удалось сохранить.'}));
  return box;
 }
+function mugenForecast(data,today=mugenDay()){
+ const starts=mugenStarts(data,today),lengths=starts.slice(1).map((s,i)=>mugenOrdinal(s)-mugenOrdinal(starts[i])).slice(-6);
+ const periods=starts.map(s=>{const e=mugenPeriodEnd(data,s,today);return e===null?null:e-mugenOrdinal(s)+1}).filter(n=>n!==null).slice(-6);
+ const mean=a=>Math.round(a.reduce((s,n)=>s+n,0)/a.length);
+ const active=data.forecastMode==='adaptive',ready=active&&lengths.length>=3&&lengths.every(n=>n>=1&&n<=365);
+ const length=ready?mean(lengths):data.cycleLength,period=active&&periods.length>=3?mean(periods):data.periodLength;
+ const last=mugenOrdinal(data.lastStart),range=ready&&last!==null?[mugenDate(last+Math.min(...lengths)),mugenDate(last+Math.max(...lengths))]:null;
+ return {length,period,range,ready,count:lengths.length,periodCount:periods.length};
+}
+function mugenForecastPanel(data,today){
+ const panel=mugenNode('section','card forecast-panel'),f=mugenForecast(data,today),label=mugenNode('label','home-field','Способ расчёта'),select=mugenNode('select');
+ for(const [value,title] of [['manual','Ручной'],['adaptive','Адаптивный']]){const o=mugenNode('option','',title);o.value=value;select.append(o)}
+ select.value=data.forecastMode==='adaptive'?'adaptive':'manual';label.append(select);
+ const status=mugenNode('p','home-muted',data.forecastMode==='adaptive'?(f.ready?'Расчёт по '+f.count+' последним завершённым циклам.':'Пока используются ручные параметры длины цикла: нужно минимум 3 завершённых цикла.'):'Используются заданные вручную параметры.');
+ panel.append(mugenNode('h2','','Прогноз цикла'),label,status,mugenNode('p','home-muted','Длительность менструации уточняется после 3 отмеченных окончаний. Диапазон отражает прошлые интервалы, а не гарантированные даты.'),mugenButton('Сохранить способ расчёта',()=>{const fresh=storage.read()||{};if(storage.write({...fresh,forecastMode:select.value==='adaptive'?'adaptive':'manual'})){show(0);homeMessage('Способ расчёта сохранён.')}else status.textContent='Не удалось сохранить.'}));
+ return panel;
+}
 function mugenCycle(data,today=mugenDay()) {
+  const forecast=mugenForecast(data);
   const start=mugenOrdinal(data.lastStart), current=mugenOrdinal(today);
-  const length=Number.isInteger(data.cycleLength)&&data.cycleLength>0&&data.cycleLength<=365?data.cycleLength:null;
-  const period=Number.isInteger(data.periodLength)&&data.periodLength>0&&data.periodLength<=90?data.periodLength:null;
+  const length=Number.isInteger(forecast.length)&&forecast.length>0&&forecast.length<=365?forecast.length:null;
+  const period=Number.isInteger(forecast.period)&&forecast.period>0&&forecast.period<=90?forecast.period:null;
   const recordedEnd=mugenPeriodEnd(data,data.lastStart); 
   const elapsed=start===null||current===null||current<start?null:current-start;
   const result={day:elapsed===null?null:elapsed+1,length,period,phase:'unknown',next:null,remaining:null,progress:0};
@@ -131,7 +149,7 @@ function renderMugenHome(root){
   const center=mugenNode('div','home-orbit-center');center.append(mugenNode('span','home-ring-label',cycle.phase==='overdue'?'Дней с начала': 'День цикла'),mugenNode('strong','home-day',cycle.day===null?'—':String(cycle.day)),mugenNode('span','home-ring-label',cycle.length!==null&&cycle.phase!=='overdue'?'из '+cycle.length+' · оценка':'от последней отметки'));ring.append(center);mugenPurpleRing(ring);top.append(ring,mugenNode('h2','home-phase',phase[0]),mugenNode('p','home-muted',phase[1]));
   const next=mugenNode('div','home-next');next.append(mugenNode('span','home-label','Следующая менструация'));
   const nextText=cycle.remaining===null?'Недостаточно данных':cycle.remaining<0?'Прогноз был на '+mugenPretty(cycle.next):cycle.remaining===0?'Ожидается сегодня':mugenPretty(cycle.next)+' · через '+cycle.remaining+' дн.';
-  next.append(mugenNode('strong','',nextText));top.append(next);
+  next.append(mugenNode('strong','',nextText));const forecast=mugenForecast(data,today);if(forecast.range)next.append(mugenNode('p','home-muted','По истории: '+mugenPretty(forecast.range[0])+' — '+mugenPretty(forecast.range[1])));top.append(next);
   const legend=mugenNode('p','home-disclaimer','Прогнозы приблизительны и не подходят для определения безопасных дней или контрацепции.');top.append(legend);
   root.append(top);
   const actions=mugenNode('section','card home-actions');actions.append(mugenNode('h2','','Мой цикл'));
@@ -152,7 +170,7 @@ function renderMugenHome(root){
   const saveConfig=mugenNode('button','home-button primary','Сохранить параметры');saveConfig.type='submit';settings.append(saveConfig);
   const configStatus=mugenNode('p','home-status');configStatus.setAttribute('role','status');settings.append(configStatus);
   settings.onsubmit=e=>{e.preventDefault();if(!settings.reportValidity())return;const start=fields.lastStart.value,n=fields.cycleLength.value===''?null:Number(fields.cycleLength.value),p=fields.periodLength.value===''?null:Number(fields.periodLength.value);if(p!==null&&n!==null&&p>n){configStatus.textContent='Длительность менструации не должна превышать длительность цикла.';return}const fresh=storage.read()||{};if(!storage.write({...fresh,lastStart:start,cycleLength:n,periodLength:p})){configStatus.textContent='Не удалось сохранить параметры.';return}show(0);homeMessage('Параметры сохранены.')};
-  setup.append(settings);actionGrid.append(start,setup,mugenEndControl(data,today));actions.append(actionGrid);root.append(actions,mugenCycleHistory(data,today));
+  setup.append(settings);actionGrid.append(start,setup,mugenEndControl(data,today));actions.append(actionGrid);root.append(actions,mugenForecastPanel(data,today),mugenCycleHistory(data,today));
   const shortcut=mugenNode('section','card home-log');shortcut.append(mugenNode('h2','','Запись за сегодня'),mugenNode('p','home-muted',entry.updatedAt?'Запись сохранена.':'Отметить самочувствие'),mugenButton(entry.updatedAt?'Открыть запись':'Добавить запись',()=>show(2)));root.append(shortcut);
 }
 function mugenBlackFlash(data){
@@ -198,7 +216,7 @@ function renderMugenCalendar(root){
  for(let i=0;i<offset;i++)grid.append(mugenNode('span'));
  const starts=new Set(mugenStarts(data,today));
  function info(key){const e=entries[key]||{},n=mugenOrdinal(key),prior=[...starts].filter(s=>s<=key).sort().pop(),end=prior?mugenPeriodEnd(data,prior,today):null,actual=starts.has(key)||e.periodStart===true||(e.flow&&e.flow!=='Нет')||(end!==null&&n<=end),logged=!!e.updatedAt;let phase=mugenCycle(prior?{...data,lastStart:prior}:data,key).phase;
- if(key>=today&&phase==='overdue'&&mugenOrdinal(data.lastStart)!==null&&Number.isInteger(data.cycleLength)&&data.cycleLength>0){const next=mugenOrdinal(data.lastStart)+data.cycleLength;if(mugenOrdinal(key)>=next&&mugenOrdinal(key)<next+data.cycleLength)phase=mugenCycle({...data,lastStart:mugenDate(next)},key).phase;}
+ const forecast=mugenForecast(data,today);if(key>=today&&phase==='overdue'&&mugenOrdinal(data.lastStart)!==null&&Number.isInteger(forecast.length)&&forecast.length>0){const next=mugenOrdinal(data.lastStart)+forecast.length;if(mugenOrdinal(key)>=next&&mugenOrdinal(key)<next+forecast.length)phase=mugenCycle({...data,forecastMode:'manual',cycleLength:forecast.length,periodLength:forecast.period,lastStart:mugenDate(next)},key).phase;}
  if(actual)phase='period';return {actual,logged,phase};}
  for(let i=1;i<=days;i++){const key=mugenDate(first+i-1),v=info(key),forecast=!v.actual&&['start','period','follicular','ovulation','luteal'].includes(v.phase);const btn=mugenButton(String(i),()=>{calendarSelected=key;show(1)},'calendar-day'+(v.actual||v.logged?' actual':forecast?' forecast':'')+(key===today?' today':'')+(key===calendarSelected?' selected':''));btn.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);btn.setAttribute('aria-label',mugenPretty(key)+(v.actual?', отметка менструации':forecast?', прогноз: '+mugenPhaseInfo[v.phase][0]:'')+(v.logged?', есть запись':''));if(v.actual||forecast)btn.append(calendarIcon(v.phase,'calendar-mark'));if(v.logged)btn.append(calendarIcon('log','calendar-log'));grid.append(btn);}
  panel.append(grid,mugenNode('p','home-disclaimer','Сплошной контур — сохранённые отметки; пунктир — прогноз. Кулак — запись. Фазы приблизительны.'),mugenButton('Сегодня',()=>{calendarMonth=today.slice(0,7);calendarSelected=today;show(1)}));root.append(panel);
