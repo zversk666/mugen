@@ -111,3 +111,5 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .period-end-control{grid-column:1/-1;display:grid;gap:10px;padding:12px;border:1px solid #f695a944;border-radius:14px;min-width:0}.period-end-control:empty{display:none}.period-end-control input{width:100%;min-width:0;box-sizing:border-box}
 
 .period-end-control{grid-template-columns:minmax(0,1fr);max-width:100%;box-sizing:border-box}.period-end-control .home-field{display:block;min-width:0;max-width:100%;overflow:hidden}.period-end-control input.period-end-date{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}.period-end-date::-webkit-date-and-time-value{text-align:left;min-width:0}
+
+.home-form,.home-details,.home-action-grid,.home-field{min-width:0;max-width:100%;box-sizing:border-box}.home-field{grid-template-columns:minmax(0,1fr)}input[type=date]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
