@@ -32,7 +32,7 @@ function mugenEndControl(data,today){
  const start=data.lastStart,s=mugenOrdinal(start),t=mugenOrdinal(today);
  const box=mugenNode('div','period-end-control');if(s===null||t===null||s>t)return box;
  const end=mugenPeriodEnd(data,start,today);
- const label=mugenNode('label','home-field','Последний день кровотечения'),input=mugenNode('input');input.type='date';input.min=start;input.max=today;input.value=end===null?today:mugenDate(end);label.append(input);
+ const label=mugenNode('label','home-field','Последний день кровотечения'),input=mugenNode('input','period-end-date');input.type='date';input.min=start;input.max=today;input.value=end===null?'':mugenDate(end);label.append(input);
  const status=mugenNode('p','home-muted',end===null?'Укажи дату, когда кровотечение закончилось.':'Отмечено: '+mugenPretty(mugenDate(end))+' · '+(end-s+1)+' дн.');
  const save=mugenButton(end===null?'Отметить окончание':'Изменить окончание',()=>{const fresh=storage.read()||{},value=input.value;if(fresh.lastStart!==start||mugenOrdinal(value)===null||value<start||value>today||mugenPeriodEnd({...fresh,periodEnds:{...fresh.periodEnds,[start]:value}},start,today)===null){status.textContent='Проверь дату окончания.';return}if(!confirm('Сохранить последний день кровотечения: '+mugenPretty(value)+'?'))return;if(storage.write({...fresh,periodEnds:{...fresh.periodEnds,[start]:value}})){show(0);homeMessage('Окончание менструации отмечено.')}else status.textContent='Не удалось сохранить.'});
  box.append(label,save,status);
@@ -43,15 +43,16 @@ function mugenCycle(data,today=mugenDay()) {
   const start=mugenOrdinal(data.lastStart), current=mugenOrdinal(today);
   const length=Number.isInteger(data.cycleLength)&&data.cycleLength>0&&data.cycleLength<=365?data.cycleLength:null;
   const period=Number.isInteger(data.periodLength)&&data.periodLength>0&&data.periodLength<=90?data.periodLength:null;
+  const recordedEnd=mugenPeriodEnd(data,data.lastStart); 
   const elapsed=start===null||current===null||current<start?null:current-start;
   const result={day:elapsed===null?null:elapsed+1,length,period,phase:'unknown',next:null,remaining:null,progress:0};
   if(elapsed===null)return result;
   if(length!==null){result.next=mugenDate(start+length);result.remaining=length-elapsed;result.progress=Math.min(100,result.day/length*100);}
   if(elapsed===0){result.phase='start';return result;}
-  if(length!==null&&elapsed>=length){result.phase='overdue';return result;}
-  if(period!==null&&elapsed<period&&(length===null||period<=length)){result.phase='period';return result;}
+  if(length!==null&&elapsed>=length&&(recordedEnd===null||current>recordedEnd)){result.phase='overdue';return result;}
+  if(recordedEnd!==null?current<=recordedEnd:period!==null&&elapsed<period&&(length===null||period<=length)){result.phase='period';return result;}
   // Use only a rough calendar estimate, not a confirmed ovulation event.
-  if(length!==null&&length>=21&&length<=35&&period!==null&&period<=length-16){
+  if(length!==null&&length>=21&&length<=35&&(recordedEnd!==null?recordedEnd-start+1<=length-16:period!==null&&period<=length-16)){
     result.phase=elapsed<length-16?'follicular':elapsed<=length-10?'ovulation':'luteal';
   }
   return result;
@@ -156,7 +157,7 @@ function renderMugenCalendar(root){
  const offset=(date.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
  for(let i=0;i<offset;i++)grid.append(mugenNode('span'));
  const starts=new Set([data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[])].filter(x=>mugenOrdinal(x)!==null));
- function info(key){const e=entries[key]||{},actual=starts.has(key)||e.periodStart===true||(e.flow&&e.flow!=='Нет'),logged=!!e.updatedAt;let phase=mugenCycle(data,key).phase;
+ function info(key){const e=entries[key]||{},n=mugenOrdinal(key),prior=[...starts].filter(s=>s<=key).sort().pop(),end=prior?mugenPeriodEnd(data,prior,today):null,actual=starts.has(key)||e.periodStart===true||(e.flow&&e.flow!=='Нет')||(end!==null&&n<=end),logged=!!e.updatedAt;let phase=mugenCycle(prior?{...data,lastStart:prior}:data,key).phase;
  if(key>=today&&phase==='overdue'&&mugenOrdinal(data.lastStart)!==null&&Number.isInteger(data.cycleLength)&&data.cycleLength>0){const next=mugenOrdinal(data.lastStart)+data.cycleLength;if(mugenOrdinal(key)>=next&&mugenOrdinal(key)<next+data.cycleLength)phase=mugenCycle({...data,lastStart:mugenDate(next)},key).phase;}
  if(actual)phase='period';return {actual,logged,phase};}
  for(let i=1;i<=days;i++){const key=mugenDate(first+i-1),v=info(key),forecast=!v.actual&&['start','period','follicular','ovulation','luteal'].includes(v.phase);const btn=mugenButton(String(i),()=>{calendarSelected=key;show(1)},'calendar-day'+(v.actual||v.logged?' actual':forecast?' forecast':'')+(key===today?' today':'')+(key===calendarSelected?' selected':''));btn.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);btn.setAttribute('aria-label',mugenPretty(key)+(v.actual?', отметка менструации':forecast?', прогноз: '+mugenPhaseInfo[v.phase][0]:'')+(v.logged?', есть запись':''));if(v.actual||forecast)btn.append(calendarIcon(v.phase,'calendar-mark'));if(v.logged)btn.append(calendarIcon('log','calendar-log'));grid.append(btn);}
