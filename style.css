@@ -76,3 +76,7 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 :root[data-motion=off] *{animation:none!important;transition:none!important}:root[data-motion=low] .card,:root[data-motion=low] .day-sheet,[data-motion=low] .appearance-orb{animation-duration:.12s}:root[data-motion=high] .card,:root[data-motion=high] .day-sheet,[data-motion=high] .appearance-orb{animation-duration:.4s}[data-motion=off] .appearance-orb{animation:none!important}
 :root[data-art=plain] .has-day-art .day-art-slot:after{display:none}
 @media(prefers-reduced-motion:reduce){.appearance-orb{animation:none!important}}
+
+.black-flash-anchor{position:relative;isolation:isolate}.black-flash{position:absolute;inset:-22px -8px;pointer-events:none;z-index:2;display:block;animation:black-flash-envelope .65s ease-out both}.black-flash svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 3px #c51c40)}.black-flash path{fill:#090509;stroke:#e63c57;stroke-width:1.5;stroke-linejoin:bevel;transform-box:view-box}.black-flash[data-level=low]{animation-duration:.4s}.black-flash[data-level=low] svg{filter:none;opacity:.65}.black-flash[data-level=high] svg{filter:drop-shadow(0 0 5px #d42143);stroke-width:2}
+@keyframes black-flash-envelope{0%{opacity:0;transform:scale(.6)}23%{opacity:.35;transform:scale(.85)}46%{opacity:1;transform:scale(1.05) skewX(-4deg)}100%{opacity:0;transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce){.black-flash{display:none!important}}
