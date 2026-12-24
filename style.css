@@ -64,3 +64,5 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
  .calendar-panel{padding:8px!important}
  .calendar-grid{gap:3px}
 }
+
+.stats-dashboard{--phase:#bba0ff}.stats-header{border-color:#bba0ff55!important;background:radial-gradient(ellipse at top right,#6748a744,transparent 70%)}.stats-header h2{color:#d2baff}.stats-controls{display:flex;flex-wrap:wrap;gap:6px}.stats-controls button{flex:1;min-width:0;font-size:12px;padding:10px 5px;min-height:44px}.stats-controls button[aria-pressed=true]{border-color:#bba0ff;background:#6748a744}.stats-panel{display:grid;gap:12px;min-width:0}.stats-line{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}.stats-line span{overflow-wrap:anywhere;min-width:0}.stats-line strong{text-align:right;flex-shrink:0;color:#d2baff}.stats-bar{width:100%;height:8px;accent-color:#bba0ff}
