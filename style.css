@@ -101,3 +101,9 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 @keyframes shadow-dogs{0%,30%{opacity:0;transform:translateY(35px)}55%,72%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(30px)}}
 @keyframes shadow-mist{0%,25%{opacity:0;transform:translateY(8px)}50%,75%{opacity:.7;transform:translateY(0)}100%{opacity:0;transform:translateY(-8px)}}
 @media(prefers-reduced-motion:reduce){.ten-shadows-effect{display:none!important}}
+
+.sukuna-anchor{position:relative;isolation:isolate}.sukuna-awakening{position:absolute;inset:-25px 0;z-index:3;pointer-events:none;display:grid;place-items:center;background:radial-gradient(ellipse,#310710e8 0%,#a51d394d 45%,transparent 75%);animation:sukuna-envelope 1.6s ease both}.sukuna-awakening svg{width:100%;height:100%;max-height:140px;filter:drop-shadow(0 0 4px #d71936)}.sukuna-main-eye,.sukuna-small-eye{transform-box:fill-box;transform-origin:center}.sukuna-main-eye{animation:sukuna-main 1.6s ease both}.sukuna-small-eye{animation:sukuna-small 1.6s ease both}.sukuna-awakening[data-level=low]{filter:saturate(.55)}.sukuna-awakening[data-level=high] svg{filter:drop-shadow(0 0 9px #ff3458)}
+@keyframes sukuna-envelope{0%,100%{opacity:0}19%{opacity:.65}55%,69%{opacity:1}}
+@keyframes sukuna-main{0%,19%{transform:scaleY(.04);opacity:.45}38%,100%{transform:scaleY(1);opacity:1}}
+@keyframes sukuna-small{0%,38%{transform:scaleY(.04);opacity:.3}69%,100%{transform:scaleY(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.sukuna-awakening{display:none!important}}

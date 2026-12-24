@@ -1,3 +1,13 @@
+function mugenSukunaAwakening(){
+ if(typeof window==='undefined'||typeof window.matchMedia!=='function')return;
+ const a=storage.read()?.appearance||{};if(a.easter===false||a.motion==='off'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const target=document.querySelector('.home-feedback')||document.querySelector('.home-actions');if(!target||target.querySelector('.sukuna-awakening'))return;
+ target.classList.add('sukuna-anchor');const effect=mugenNode('span','sukuna-awakening');effect.setAttribute('aria-hidden','true');effect.dataset.level=a.motion||'normal';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 180 110');
+ const side='<path d="M9 29 L28 19 L61 29 L65 34 L34 28 Z M14 79 L23 87 L18 98" fill="#100609" stroke="#100609" stroke-width="2"/><g class="sukuna-main-eye"><path d="M8 43 Q32 27 66 40 Q37 62 8 43" fill="#ffb3b5" stroke="#d33a4b" stroke-width="1.5"/><ellipse cx="37" cy="43" rx="8" ry="10" fill="#d71936"/><ellipse cx="37" cy="43" rx="3" ry="8" fill="#16060a"/></g><g class="sukuna-small-eye"><path d="M22 69 Q42 57 64 66 Q43 83 22 69" fill="#f7a4aa" stroke="#bd283d" stroke-width="1.5"/><ellipse cx="43" cy="68" rx="5" ry="7" fill="#d71936"/><ellipse cx="43" cy="68" rx="2" ry="5" fill="#16060a"/></g>';
+ svg.innerHTML='<g transform="translate(12 0)">'+side+'</g><g transform="translate(168 0) scale(-1 1)">'+side+'</g>';
+ effect.append(svg);target.append(effect);setTimeout(()=>{effect.remove();target.classList.remove('sukuna-anchor')},1650);
+}
 /* Calendar-day arithmetic is independent of timezone offsets and DST. */
 function mugenDay(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
@@ -74,7 +84,7 @@ function renderMugenHome(root){
     const oldStarts=Array.isArray(fresh.periodStarts)?fresh.periodStarts.filter(x=>mugenOrdinal(x)!==null):[];
     const starts=[...new Set([...oldStarts,...(mugenOrdinal(fresh.lastStart)!==null?[fresh.lastStart]:[]),today])].sort();
     const old=all[today]||{};
-    if(storage.write({...fresh,lastStart:today,periodStarts:starts,entries:{...all,[today]:{...old,periodStart:true}}})){show(0);homeMessage('Начало менструации отмечено.')}else homeMessage('Не удалось сохранить отметку.',true);
+    if(storage.write({...fresh,lastStart:today,periodStarts:starts,entries:{...all,[today]:{...old,periodStart:true}}})){show(0);homeMessage('Начало менструации отмечено.');mugenSukunaAwakening()}else homeMessage('Не удалось сохранить отметку.',true);
   },'home-button primary');start.disabled=data.lastStart===today;
   const setup=mugenNode('details','home-details');const summary=mugenNode('summary','home-button','Параметры цикла');setup.append(summary);
   const settings=mugenNode('form','home-form');settings.noValidate=true;
