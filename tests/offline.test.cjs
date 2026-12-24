@@ -1,0 +1,34 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const scope='https://example.test/mugen/',root=path.join(__dirname,'..');
+const listeners={},stores=new Map([['mugen-shell-v8',new Map()],['unrelated-cache',new Map()]]);
+const key=x=>new URL(typeof x==='string'?x:x.url,scope).href;
+const caches={
+ async open(name){
+  if(!stores.has(name))stores.set(name,new Map());
+  const store=stores.get(name);
+  return {async addAll(paths){for(const p of paths){
+   const file=path.join(root,p==='./'?'index.html':p);
+   store.set(key(p),fs.readFileSync(file));
+  }}};
+ },
+ async keys(){return [...stores.keys()]},
+ async delete(name){return stores.delete(name)},
+ async match(request){for(const store of stores.values()){if(store.has(key(request)))return store.get(key(request));}}
+};
+const context=vm.createContext({self:{location:{origin:new URL(scope).origin},addEventListener:(name,fn)=>listeners[name]=fn},caches,URL,Response,fetch:async()=>{throw Error('offline')}});
+vm.runInContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),context);
+async function lifecycle(name){let result;listeners[name]({waitUntil:p=>{result=p}});await result;}
+async function offlineFetch(relative,mode='same-origin'){let response;listeners.fetch({request:{url:key(relative),method:'GET',mode},respondWith:p=>{response=p}});return response;}
+(async()=>{
+ await lifecycle('install');await lifecycle('activate');
+ assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v8.1']);
+ for(const name of ['sukuna','gojo','nobara','itadori']){
+  const file='assets/calendar/'+name+'.webp',response=await offlineFetch(file);
+  assert(Buffer.isBuffer(response),file+' must be returned from cache');
+  assert.equal(response.toString('ascii',0,4),'RIFF');assert.equal(response.toString('ascii',8,12),'WEBP');
+  assert.deepEqual(response,fs.readFileSync(path.join(root,file)));
+ }
+ for(const name of ['index.html','home.js','style.css'])assert(Buffer.isBuffer(await offlineFetch(name)));
+ assert.deepEqual(await offlineFetch('unknown-page','navigate'),fs.readFileSync(path.join(root,'index.html')));
+ console.log('PASS: offline install, precache all four WebP files, old cache cleanup, nested deployment paths and offline navigation.');
+})().catch(err=>{console.error(err);process.exit(1)});

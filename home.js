@@ -117,7 +117,19 @@ function renderMugenCalendar(root){
 }
 
 const calendarArt={"period":"<g fill=\"#e84b67\" stroke=\"#ffb0a5\" stroke-width=\".65\"><path d=\"M1 4Q6 -1 11 4Q6 8 1 4ZM13 4Q18 -1 23 4Q18 8 13 4ZM3 10Q7 6 11 10Q7 14 3 10ZM13 10Q17 6 21 10Q17 14 13 10Z\"/></g><g stroke=\"#280b19\" stroke-width=\"1.5\"><path d=\"M6 2v4M18 2v4M7 8v4M17 8v4\"/></g>","follicular":"<g fill=\"#eaf4ff\" stroke=\"#819ed8\" stroke-width=\".7\"><path d=\"M1 7Q6 1 11 7Q6 12 1 7ZM13 7Q18 1 23 7Q18 12 13 7Z\"/></g><g fill=\"#4aafff\" stroke=\"#c7f5ff\" stroke-width=\".7\"><circle cx=\"6\" cy=\"7\" r=\"3\"/><circle cx=\"18\" cy=\"7\" r=\"3\"/></g><g fill=\"#17386e\"><circle cx=\"6\" cy=\"7\" r=\"1.2\"/><circle cx=\"18\" cy=\"7\" r=\"1.2\"/></g>","ovulation":"<path d=\"M2 12L5 3 8 8 12 1 15 7 22 3 19 13\" fill=\"none\" stroke=\"#d880ff\" stroke-width=\"1\"/><g transform=\"rotate(-35 10 7)\" stroke=\"#ffccba\" stroke-width=\".6\"><rect x=\"8\" y=\"4\" width=\"3\" height=\"10\" rx=\"1\" fill=\"#a96c55\"/><rect x=\"4\" y=\"1\" width=\"11\" height=\"5\" rx=\"1\" fill=\"#a9a4bb\"/></g><path d=\"M18 3l-2 9m0-9h4M22 6l-2 7m0-7h4\" stroke=\"#f8d6ed\" stroke-width=\"1.2\"/>","luteal":"<g fill=\"#d9c4df\" stroke=\"#765b9d\" stroke-width=\".8\" stroke-linejoin=\"round\"><path d=\"M3 14L2 9 4 5 6 5 6 1Q8 0 9 2L10 6 12 4 14 6 15 2Q17 0 18 2L18 5 21 5 22 9 20 14 15 14 12 10 9 14Z\"/><path d=\"M4 8L10 10 15 6M20 8L14 10 9 6\" fill=\"none\"/></g>","log":"<path d=\"M2 9L5 2 9 4 12 1 14 4 20 2 17 7 22 9 16 11 18 14 10 12 5 14Z\" fill=\"#b51d42\" stroke=\"#ff7891\" stroke-width=\".8\"/><path d=\"M7 10V5Q8 3 10 5Q12 2 13 5Q15 3 16 6L17 9 14 12 9 12Z\" fill=\"#eac4ae\" stroke=\"#4e2531\" stroke-width=\".9\"/><path d=\"M10 5v3m3-3v3\" stroke=\"#75434a\" stroke-width=\".7\"/>"};
-function calendarIcon(phase,cls){const node=mugenNode('span',cls);node.setAttribute('aria-hidden','true');node.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 15">'+(calendarArt[phase==='start'?'period':phase]||'')+'</svg>';return node;}
+const calendarImages={period:'sukuna',follicular:'gojo',ovulation:'nobara',log:'itadori'};
+function calendarIcon(phase,cls){
+ const node=mugenNode('span',cls),key=phase==='start'?'period':phase;
+ node.setAttribute('aria-hidden','true');
+ const fallback=()=>{node.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 15">'+(calendarArt[key]||'')+'</svg>'};
+ if(!calendarImages[key]){fallback();return node;}
+ const img=mugenNode('img');
+ img.alt='';img.decoding='async';img.draggable=false;
+ img.onerror=fallback;
+ img.src='./assets/calendar/'+calendarImages[key]+'.webp';
+ node.append(img);
+ return node;
+}
 
 let diaryTab='records',diaryQuery='',diaryFavorite=false,diaryTag='',diaryMood='',diaryEditing=null;
 function renderMugenDiaryHistory(root){
