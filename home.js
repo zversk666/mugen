@@ -72,6 +72,10 @@ function renderMugenHome(root){
   const configStatus=mugenNode('p','home-status');configStatus.setAttribute('role','status');settings.append(configStatus);
   settings.onsubmit=e=>{e.preventDefault();if(!settings.reportValidity())return;const start=fields.lastStart.value,n=fields.cycleLength.value===''?null:Number(fields.cycleLength.value),p=fields.periodLength.value===''?null:Number(fields.periodLength.value);if(p!==null&&n!==null&&p>n){configStatus.textContent='Длительность менструации не должна превышать длительность цикла.';return}const fresh=storage.read()||{};if(!storage.write({...fresh,lastStart:start,cycleLength:n,periodLength:p})){configStatus.textContent='Не удалось сохранить параметры.';return}show(0);homeMessage('Параметры сохранены.')};
   setup.append(settings);actionGrid.append(start,setup);actions.append(actionGrid);root.append(actions);
+  const shortcut=mugenNode('section','card home-log');shortcut.append(mugenNode('h2','','Запись за сегодня'),mugenNode('p','home-muted',entry.updatedAt?'Запись сохранена.':'Отметить самочувствие'),mugenButton(entry.updatedAt?'Открыть запись':'Добавить запись',()=>show(2)));root.append(shortcut);
+}
+function renderMugenDiary(root){
+  const today=mugenDay(),data=storage.read()||{},entry=mugenEntries(data)[today]||{};root.classList.add('home-dashboard');root.style.setProperty('--phase','#ff8c91');
   const log=mugenNode('section','card home-log');log.append(mugenNode('h2','','Сегодня'));
   const form=mugenNode('form','home-form');
   const moodOptions=['Хорошее','Спокойное','Обычное','Грустное','Раздражение'];
