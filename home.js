@@ -22,10 +22,39 @@ function mugenPretty(value) {
   const n=mugenOrdinal(value);
   return n===null?'Не указано':new Date(n*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
 }
+function mugenStarts(data,today=mugenDay()){
+ return [...new Set([data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[]),...Object.entries(mugenEntries(data)).filter(([,e])=>e?.periodStart===true).map(([k])=>k)])].filter(k=>mugenOrdinal(k)!==null&&k<=today).sort();
+}
+function mugenEditCycle(data,old,start,end,today=mugenDay()){
+ const starts=mugenStarts(data,today);if(!starts.includes(old))return {error:'Цикл уже изменён.'};
+ const rest=starts.filter(k=>k!==old),ends={...data.periodEnds},entries={...mugenEntries(data)};
+ if(start!==null){
+ if(mugenOrdinal(start)===null||start>today||rest.includes(start))return {error:'Проверь дату начала: она не должна повторяться или быть в будущем.'};
+ if(end&&(mugenOrdinal(end)===null||end<start||end>today))return {error:'Проверь дату окончания.'};
+ const prev=rest.filter(k=>k<start).pop(),next=rest.find(k=>k>start);
+ if((prev&&mugenPeriodEnd(data,prev,today)!==null&&ends[prev]>=start)||(end&&next&&end>=next))return {error:'Даты пересекаются с другим сохранённым циклом.'};
+ }
+ delete ends[old];if(entries[old]?.periodStart){const e={...entries[old]};delete e.periodStart;if(Object.keys(e).length)entries[old]=e;else delete entries[old];}
+ if(start!==null){rest.push(start);if(end)ends[start]=end;entries[start]={...entries[start],periodStart:true};}
+ rest.sort();return {data:{...data,lastStart:rest[rest.length-1]||'',periodStarts:rest,periodEnds:ends,entries}};
+}
+function mugenCycleHistory(data,today){
+ const panel=mugenNode('section','card cycle-history');panel.append(mugenNode('h2','','История циклов'),mugenNode('p','home-muted','Исправляй ошибочные отметки. Записи дневника сохраняются.'));
+ const starts=mugenStarts(data,today).reverse();
+ if(!starts.length)panel.append(mugenNode('p','home-muted','Нет сохранённых циклов.'));
+ for(const old of starts){
+ const end=mugenPeriodEnd(data,old,today),row=mugenNode('details','cycle-history-row'),summary=mugenNode('summary','home-button',mugenPretty(old)+' — '+(end===null?'окончание не отмечено':mugenPretty(mugenDate(end))));row.append(summary);
+ const form=mugenNode('div','home-form'),status=mugenNode('p','home-muted');status.setAttribute('role','status');
+ function field(title,value){const label=mugenNode('label','home-field',title),input=mugenNode('input');input.type='date';input.max=today;input.value=value;label.append(input);form.append(label);return input}
+ const start=field('Первый день',old),finish=field('Последний день',end===null?'':mugenDate(end));
+ function apply(remove){const fresh=storage.read()||{},result=mugenEditCycle(fresh,old,remove?null:start.value,remove?'':finish.value,mugenDay());if(result.error){status.textContent=result.error;return}if(!confirm(remove?'Удалить отметки этого цикла? Записи дневника останутся.':'Сохранить изменения цикла?'))return;if(storage.write(result.data)){show(0);homeMessage(remove?'Цикл удалён.':'Цикл изменён.')}else status.textContent='Не удалось сохранить изменения.';}
+ form.append(mugenButton('Сохранить изменения',()=>apply(false)),mugenButton('Удалить цикл',()=>apply(true)),status);row.append(form);panel.append(row);
+ }return panel;
+}
 function mugenPeriodEnd(data,start,today=mugenDay()){
  const s=mugenOrdinal(start),e=mugenOrdinal(data.periodEnds?.[start]),t=mugenOrdinal(today);
  if(s===null||e===null||t===null||e<s||e>t)return null;
- const next=[data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[])].map(mugenOrdinal).filter(n=>n!==null&&n>s).sort((a,b)=>a-b)[0];
+ const next=mugenStarts(data,today).map(mugenOrdinal).filter(n=>n!==null&&n>s).sort((a,b)=>a-b)[0];
  return next!==undefined&&e>=next?null:e;
 }
 function mugenEndControl(data,today){
@@ -123,7 +152,7 @@ function renderMugenHome(root){
   const saveConfig=mugenNode('button','home-button primary','Сохранить параметры');saveConfig.type='submit';settings.append(saveConfig);
   const configStatus=mugenNode('p','home-status');configStatus.setAttribute('role','status');settings.append(configStatus);
   settings.onsubmit=e=>{e.preventDefault();if(!settings.reportValidity())return;const start=fields.lastStart.value,n=fields.cycleLength.value===''?null:Number(fields.cycleLength.value),p=fields.periodLength.value===''?null:Number(fields.periodLength.value);if(p!==null&&n!==null&&p>n){configStatus.textContent='Длительность менструации не должна превышать длительность цикла.';return}const fresh=storage.read()||{};if(!storage.write({...fresh,lastStart:start,cycleLength:n,periodLength:p})){configStatus.textContent='Не удалось сохранить параметры.';return}show(0);homeMessage('Параметры сохранены.')};
-  setup.append(settings);actionGrid.append(start,setup,mugenEndControl(data,today));actions.append(actionGrid);root.append(actions);
+  setup.append(settings);actionGrid.append(start,setup,mugenEndControl(data,today));actions.append(actionGrid);root.append(actions,mugenCycleHistory(data,today));
   const shortcut=mugenNode('section','card home-log');shortcut.append(mugenNode('h2','','Запись за сегодня'),mugenNode('p','home-muted',entry.updatedAt?'Запись сохранена.':'Отметить самочувствие'),mugenButton(entry.updatedAt?'Открыть запись':'Добавить запись',()=>show(2)));root.append(shortcut);
 }
 function mugenBlackFlash(data){
@@ -167,7 +196,7 @@ function renderMugenCalendar(root){
  const grid=mugenNode('div','calendar-grid');for(const day of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'])grid.append(mugenNode('span','calendar-weekday',day));
  const offset=(date.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
  for(let i=0;i<offset;i++)grid.append(mugenNode('span'));
- const starts=new Set([data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[])].filter(x=>mugenOrdinal(x)!==null));
+ const starts=new Set(mugenStarts(data,today));
  function info(key){const e=entries[key]||{},n=mugenOrdinal(key),prior=[...starts].filter(s=>s<=key).sort().pop(),end=prior?mugenPeriodEnd(data,prior,today):null,actual=starts.has(key)||e.periodStart===true||(e.flow&&e.flow!=='Нет')||(end!==null&&n<=end),logged=!!e.updatedAt;let phase=mugenCycle(prior?{...data,lastStart:prior}:data,key).phase;
  if(key>=today&&phase==='overdue'&&mugenOrdinal(data.lastStart)!==null&&Number.isInteger(data.cycleLength)&&data.cycleLength>0){const next=mugenOrdinal(data.lastStart)+data.cycleLength;if(mugenOrdinal(key)>=next&&mugenOrdinal(key)<next+data.cycleLength)phase=mugenCycle({...data,lastStart:mugenDate(next)},key).phase;}
  if(actual)phase='period';return {actual,logged,phase};}
