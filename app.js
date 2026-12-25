@@ -83,6 +83,46 @@ async function mugenPhoto(file){
   return photo;
  }finally{URL.revokeObjectURL(url)}
 }
+const mugenRanks=[
+ [0,'4-й ранг','◇'],[7,'3-й ранг','◆'],[14,'2-й ранг','✧'],
+ [30,'Полу-1-й ранг','✦'],[60,'1-й ранг','✵'],[90,'Особый ранг','∞']
+];
+function mugenRank(data,today=mugenDay()){
+ const days=mugenDiaryRecords(data,today).length;
+ const level=mugenRanks.findLastIndex(([minimum])=>days>=minimum);
+ const [,name,symbol]=mugenRanks[level];
+ const next=mugenRanks[level+1]?.[0];
+ return {days,level,name,symbol,next,percent:next?100*days/next:100};
+}
+function mugenRankPanel(card,id){
+ const {days,level,name,symbol,next,percent}=mugenRank(storage.read()||{});
+ card.dataset.rank=String(level);
+ // Remember only the last celebration on this device. The diary determines the actual rank.
+ const key='mugen:rank-seen:v1:'+id;
+ let promoted=false;
+ try{
+  const previous=localStorage.getItem(key);
+  promoted=previous!==null&&Number(previous)<level;
+  if(previous===null||promoted)localStorage.setItem(key,String(level));
+ }catch{}
+ if(promoted)card.dataset.promoted='true';
+ const panel=mugenNode('details','rank-panel'),summary=mugenNode('summary','rank-summary');
+ const label=mugenNode('span','rank-label',promoted?'Новый ранг!':next?'Дней с записями':'Высший ранг');
+ const score=mugenNode('span','rank-count',next?days+' / '+next:days+' дн.');
+ const meter=mugenNode('span','rank-track'),fill=mugenNode('span','rank-fill');
+ fill.style.width=percent+'%';meter.setAttribute('aria-hidden','true');meter.append(fill);
+ summary.append(label,score,meter);
+ const list=mugenNode('ol','rank-list');
+ for(const [i,[threshold,title,mark]] of mugenRanks.entries()){
+  const row=mugenNode('li');
+  row.dataset.reached=String(i<=level);
+  if(i===level)row.setAttribute('aria-current','step');
+  row.append(mugenNode('span','',mark+' '+title),mugenNode('span','',threshold?threshold+' дн.':'Старт'));
+  list.append(row);
+ }
+ panel.append(summary,list,mugenNode('p','','Каждая дата с записью в дневнике считается один раз. Дни можно пропускать.'));
+ return {badge:mugenNode('span','school-rank',symbol+' '+name),panel};
+}
 function mugenProfile(root,id,provider){
  const key='mugen:profile:v1:'+id;
  let saved={};
@@ -119,8 +159,9 @@ function mugenProfile(root,id,provider){
   heroName.textContent=heroes[hero];
  }
  card.refreshHero=paintCard;paintCard();
- identity.append(title,mugenNode('span','school-rank','✧ Особый ранг'),mugenNode('small','school-caption','Любимый герой'),heroName);
- card.append(seal,school,frame,identity,crest);
+ const rank=mugenRankPanel(card,id);
+ identity.append(title,rank.badge,mugenNode('small','school-caption','Любимый герой'),heroName);
+ card.append(seal,school,frame,identity,rank.panel,crest);
  const account=mugenNode('div','school-account');
  account.append(mugenNode('span','home-muted',provider||'Аккаунт MUGEN'),sync);
  const edit=mugenNode('div','home-form profile-edit');
