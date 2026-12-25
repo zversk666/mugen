@@ -170,7 +170,7 @@ const mugenSync = (() => {
   host?.replaceChildren();
   host=null;badge();profileStatus=null;
  }
- async function request(s,method='GET',base,body){
+ async function request(s,method='GET',base,body,history){
   if(!current(s))throw Error('Синхронизация остановлена.');
   const headers={'X-Mugen-Account':s.id};
   if(base)headers['X-Mugen-Base']=base;
@@ -178,7 +178,7 @@ const mugenSync = (() => {
   const controller=s.controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),20000);
   try{
-   const res=await fetch('/api/sync',{method,headers,cache:'no-store',credentials:'same-origin',
+   const res=await fetch('/api/sync'+(history===undefined?'':'?history='+encodeURIComponent(history)),{method,headers,cache:'no-store',credentials:'same-origin',
     redirect:'error',signal:controller.signal,body:body?JSON.stringify(body):undefined});
    if(res.status===401||res.status===403){
     s.key=null;s.mode='expired';
@@ -186,31 +186,70 @@ const mugenSync = (() => {
     throw Error('Аккаунт изменился или сеанс истёк. Проверь вход.');
    }
    if(res.status===409){
+    s.chosen=null;s.history=null;
     s.mode='locked';s.key=null;
     throw Error('Копия изменилась на другом устройстве. Разблокируй заново для сравнения.');
    }
+   if(res.status===404&&history)throw Error('Этой версии больше нет. Обнови историю.');
    if(!res.ok)throw Error('Сервер не принял запрос. Проверь подключение.');
    return await res.json();
   }finally{clearTimeout(timeout)}
  }
- function remember(s,remote,hash){
+ function counts(d){
+  const entries=mugenEntries(d);
+  return {days:Object.keys(entries).length,cycles:mugenStarts(d).length,
+   details:Object.values(entries).filter(e=>e&&Object.keys(e).some(k=>k!=='periodStart')).length,
+   parameters:!!(d.lastStart||d.cycleLength||d.periodLength)};
+ }
+ function losesData(from,to){
+  return from&&((from.days&&!to.days)||(from.cycles&&!to.cycles)||(from.details&&!to.details)||(from.parameters&&!to.parameters));
+ }
+ function summary(title,d,time){
+  const n=counts(d);
+  return title+' · '+(time?stamp(time):'дата неизвестна')+' · дней с записями — '+n.days+' · отмеченных циклов — '+n.cycles;
+ }
+ function localSummary(s){
+  const time=local()===s.baseline?s.time:Number(readJSON('mugen:edited:v1'));
+  return summary('На устройстве',storage.read()||{},time);
+ }
+ function remember(s,remote,hash,text){
   s.revision=remote.revision;
   s.time=remote.updated_at;s.dirty=false;
-  s.hash=hash;
-  s.remote=null;s.preview=null;s.draft=null;
+  s.hash=hash;s.baseline=text;
+  s.remote=null;s.preview=null;s.draft=null;s.history=null;s.chosen=null;s.before=null;
   s.mode='active';
   try{localStorage.setItem(meta,JSON.stringify({id:s.id,revision:s.revision,hash,time:s.time}))}catch{}
  }
- async function upload(s,base,text){
+ function conflict(s,remote,text,here){
+  clearTimeout(timer);
+  s.mode='compare';s.remote=remote;s.preview=text;s.before=here;
+  s.history=null;s.chosen=null;
+ }
+ function applyCopy(s,remote,text,hash,manual){
+  const obj=validate(text);
+  if(!storage.write(obj,true))throw Error('Не удалось сохранить данные на устройстве.');
+  try{localStorage.setItem('mugen:edited:v1',String(remote.updated_at))}catch{}
+  remember(s,remote,hash,text);
+  selected=obj.theme;apply();nav.hidden=false;
+  show(manual?4:mugenPage);
+  s.notice=manual?'Копия восстановлена.':'Загружена новая версия из облака.';
+ }
+ async function upload(s,base,text,explicit=false){
   const hash=await digest(text);
   if(!current(s))return;
   if(s.mode==='active'&&hash===s.hash){s.dirty=false;return}
+  if(!explicit&&s.baseline&&losesData(counts(validate(s.baseline)),counts(validate(text)))){
+   conflict(s,{revision:s.revision,updated_at:s.time},s.baseline,text);
+   return;
+  }
   s.dirty=true;
   const data=await seal(s.id,s.key,text);
+  if(!current(s))return;
+  if(local()!==text)throw Error('Дневник изменился. Сравни копии заново.');
   const saved=await request(s,'PUT',base,data);
   if(!current(s))return;
   if(saved.revision!==data.revision)throw Error('Запись не подтверждена.');
-  remember(s,saved,hash);
+  remember(s,saved,hash,text);
   if(local()!==text)pending=true;
  }
  async function compare(s,remote){
@@ -218,28 +257,51 @@ const mugenSync = (() => {
   const hash=await digest(text);
   if(!current(s))return;
   const here=local();
-  if(text===here){remember(s,remote,hash);return}
-  // A changed local diary can resume uploading only from its own last acknowledged revision.
-  let previous;
-  try{previous=JSON.parse(localStorage.getItem(meta))}catch{}
-  if(here && previous?.id===s.id && previous.revision===remote.revision && previous.hash===hash &&
-    !s.automatic&&confirm('В дневнике есть местные изменения. Загрузить их в этот аккаунт и включить автосохранение?')){
-   remember(s,remote,hash);
+  if(text===here){remember(s,remote,hash,text);return}
+  const previous=readJSON(meta);
+  const localHash=here?await digest(here):null;
+  if(!current(s))return;
+  if(here!==local()){conflict(s,remote,text,local());return}
+  const sameAccount=previous?.id===s.id;
+  const localCounts=counts(storage.read()||{}),remoteCounts=counts(validate(text));
+  // A trusted client may pull only over the exact bytes it last acknowledged.
+  if(s.trusted&&sameAccount&&previous.revision!==remote.revision&&previous.hash===localHash&&
+     !s.dirty&&!s.chosen&&!mugenEditing&&!losesData(localCounts,remoteCounts)){
+   applyCopy(s,remote,text,hash,false);
+   return;
+  }
+  if(here&&sameAccount&&previous.revision===remote.revision&&previous.hash===hash&&
+    !s.automatic&&!losesData(remoteCounts,localCounts)&&confirm('В дневнике есть местные изменения. Загрузить их в этот аккаунт и включить автосохранение?')){
+   remember(s,remote,hash,text);
    await upload(s,remote.revision,here);
    return;
   }
-  s.mode='compare';s.remote=remote;s.preview=text;s.before=here;
+  conflict(s,remote,text,here);
+ }
+ async function restoreVersion(s){
+  const choice=s.chosen,prior=local();
+  if(!choice||prior!==s.baseline||s.dirty||mugenEditing)throw Error('Есть местные изменения. Сначала сохрани их и проверь синхронизацию.');
+  if(!confirm('Заменить дневник на устройстве и в облаке версией от '+stamp(choice.updated_at)+'? Текущая облачная копия останется в истории. Самая старая версия может выйти за лимит.'))return;
+  const data=await seal(s.id,s.key,choice.text);
+  const hash=await digest(choice.text);
+  if(!current(s)||prior!==local()||mugenEditing)throw Error('Дневник изменился. Сравни копии заново.');
+  const saved=await request(s,'PUT',s.revision,data);
+  if(!current(s))return;
+  if(saved.revision!==data.revision)throw Error('Запись не подтверждена.');
+  conflict(s,saved,choice.text,local());
+  if(prior!==local()||mugenEditing)throw Error('Версия восстановлена в облаке. Проверь местные изменения.');
+  applyCopy(s,saved,choice.text,hash,true);
  }
  async function check(s){
   const {snapshot}=await request(s);
   if(!current(s))return;
   if(!snapshot){
-   s.key=null;s.mode='empty';s.remote=null;s.revision=null;s.time=null;
+   s.key=null;s.mode='empty';s.remote=null;s.revision=null;s.time=null;s.history=null;s.chosen=null;s.baseline=null;
    if(s.trusted){s.trusted=false;await forget()}
    return;
   }
   if(!s.key){s.mode='unlock';s.remote=snapshot;s.revision=null;return}
-  if(snapshot.revision!==s.revision){
+  if(s.mode==='compare'||snapshot.revision!==s.revision){
    try{await compare(s,snapshot)}
    catch(error){
     if(s.mode==='active'&&snapshot.revision!==s.revision){s.key=null;s.mode='locked'}
@@ -361,22 +423,23 @@ const mugenSync = (() => {
   }
   if(s.mode==='compare'){
    note('Копии различаются. Автоматическая отправка остановлена. Перед заменой сохрани местные записи в файл.');
-   note('В облаке · '+stamp(s.remote.updated_at)+' · дней с записями — '+Object.keys(mugenEntries(validate(s.preview))).length);
-   note('На устройстве · дней с записями — '+Object.keys(mugenEntries(storage.read())).length);
+   note(summary('В облаке',validate(s.preview),s.remote.updated_at));
+   note(localSummary(s));
+   const loss=losesData(counts(validate(s.preview)),counts(storage.read()||{}));
+   if(loss)note('На устройстве отсутствуют записи или данные цикла. Автоматическая замена облачной копии заблокирована.');
+   act('Сравнить заново',check);
    act('Восстановить из облака',async()=>{
     if(!confirm('Заменить местный дневник и настройки облачной копией?'))return;
     const {snapshot}=await request(s);
     const hash=await digest(s.preview);
     if(!current(s))return;
     if(snapshot?.revision!==s.remote.revision||local()!==s.before)throw Error('Данные изменились. Отмени выбор и сравни заново.');
-    const obj=validate(s.preview);
-    if(!storage.write(obj))throw Error('Не удалось сохранить данные на устройстве.');
-    remember(s,snapshot,hash);
-    selected=obj.theme;apply();nav.hidden=false;show(4);
+    applyCopy(s,snapshot,s.preview,hash,true);
    });
    if(storage.read()?.onboardingComplete)act('Заменить облачную копию местной',async()=>{
     if(local()!==s.before)throw Error('Данные изменились. Сравни заново.');
-    if(confirm('Записи в облаке будут заменены местными. Продолжить?'))await upload(s,s.remote.revision,s.before);
+    if(loss&&!confirm('В местной версии отсутствуют данные. Ты намеренно их удалил?'))return;
+    if(confirm('Записи в облаке будут заменены местными. Продолжить?'))await upload(s,s.remote.revision,s.before,true);
    });
   }
   if(s.mode==='active'){
@@ -385,14 +448,36 @@ const mugenSync = (() => {
     act('Запомнить ключ на этом устройстве',saveKey);
    }
    act('Синхронизировать сейчас',check);
+   act(s.history?'Обновить историю':'История облачных копий',async()=>{
+    const result=await request(s,'GET',null,null,'');
+    if(!Array.isArray(result.history))throw Error('История пока недоступна.');
+    s.history=result.history;s.chosen=null;
+   });
+   if(s.history){
+    note('Храним до 10 версий вместе с текущей. Открой версию, чтобы сравнить её с дневником до восстановления.');
+    note(summary('Текущая версия',validate(s.baseline),s.time));
+    if(!s.history.length)note('Предыдущих версий пока нет. Они появятся после следующего сохранения.');
+    if(s.chosen){
+     note(summary('Выбранная версия',validate(s.chosen.text),s.chosen.updated_at));
+     note(localSummary(s));
+     act('Восстановить эту версию',restoreVersion);
+     button('Назад к истории',()=>{s.chosen=null;render()});
+    }else s.history.forEach((v,i)=>act('Версия '+(i+1)+' · '+stamp(v.updated_at),async()=>{
+     const {snapshot}=await request(s,'GET',null,null,v.revision);
+     if(snapshot.revision!==v.revision)throw Error('Версия изменилась.');
+     const text=await open(s.id,s.key,snapshot);
+     if(current(s))s.chosen={text,updated_at:snapshot.updated_at};
+    }));
+    button('Закрыть историю',()=>{s.history=null;s.chosen=null;render()});
+   }
   }
   button(s.mode==='active'?'Выключить синхронизацию':'Отмена',pause);
   if(['unlock','active'].includes(s.mode)){
    act('Удалить копию из облака',async()=>{
-    if(!confirm('Удалить зашифрованную копию из аккаунта? На устройстве записи останутся.'))return;
+    if(!confirm('Удалить зашифрованную копию и всю историю версий из аккаунта? На устройстве записи останутся.'))return;
     await request(s,'DELETE',s.mode==='active'?s.revision:s.remote.revision);
     if(!current(s))return;
-    s.mode='empty';s.key=null;s.remote=null;
+    s.mode='empty';s.key=null;s.remote=null;s.history=null;s.chosen=null;s.baseline=null;
     s.time=null;s.trusted=false;s.dirty=false;localStorage.removeItem(meta);await forget();
    });
   }

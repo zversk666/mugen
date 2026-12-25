@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DB,sqlite} from './db.mjs';
+import {createSession,resolveVerifiedIdentity} from '../server/accounts.mjs';
+import worker from '../server/worker.mjs';
+sqlite.exec(readFileSync(new URL('../server/migrations/0002_sync.sql',import.meta.url),'utf8'));
+const origin='https://mugen.test',env={DB,MUGEN_ORIGIN:origin};
+const identity=async name=>{
+ const id=await resolveVerifiedIdentity(DB,'vk',name);
+ return {'X-Mugen-Account':id,Cookie:(await createSession(DB,id)).cookie.split(';')[0]};
+};
+const user=await identity('11'),another=await identity('12');
+const api=(method='GET',query='',headers={},body)=>worker.fetch(new Request(origin+'/api/sync'+query,{
+ method,headers:{Origin:origin,'Content-Type':'application/json',...user,...headers},body
+}),env);
+const revision=()=>({revision:crypto.randomUUID(),iv:'v'.repeat(16),ciphertext:'x'.repeat(24)});
+const put=(base,record)=>api('PUT','',{'X-Mugen-Base':base},JSON.stringify(record));
+const list=async headers=>(await (await api('GET','?history=',headers)).json()).history;
+const records=Array.from({length:13},revision);
+assert.equal((await put('new',records[0])).status,200);
+assert.deepEqual(await list(),[]);
+for(let i=1;i<13;i++)assert.equal((await put(records[i-1].revision,records[i])).status,200);
+const history=await list();
+assert.deepEqual(history.map(x=>x.revision),records.slice(3,12).reverse().map(x=>x.revision));
+assert(history.every(x=>!x.ciphertext&&!x.iv));
+assert.deepEqual(await list(another),[]);
+const query='?history='+records[11].revision;
+assert.equal((await api('GET',query,{Cookie:''})).status,401);
+assert.equal((await api('GET',query,{'X-Mugen-Account':another['X-Mugen-Account']})).status,403);
+assert.equal((await api('GET',query,another)).status,404);
+assert.equal((await api('GET','?history='+records[2].revision)).status,404);
+const view=await api('GET',query);
+assert.match(view.headers.get('Cache-Control'),/no-store/);
+assert.equal((await view.json()).snapshot.ciphertext,records[11].ciphertext);
+assert.equal((await put(records[9].revision,revision())).status,409);
+assert.equal((await put(records[12].revision,records[11])).status,409);
+assert.deepEqual(await list(),history);
+sqlite.exec("CREATE TRIGGER fail_update BEFORE UPDATE ON sync_snapshots BEGIN SELECT RAISE(ABORT,'rollback'); END");
+assert.equal((await put(records[12].revision,revision())).status,503);
+assert.deepEqual(await list(),history);
+sqlite.exec('DROP TRIGGER fail_update');
+assert.equal((await api('DELETE','',{'X-Mugen-Base':records[1].revision})).status,409);
+assert.deepEqual(await list(),history);
+assert.equal((await api('DELETE','',{'X-Mugen-Base':records[12].revision})).status,200);
+assert.deepEqual(await list(),[]);
+console.log('PASS: encrypted history retention, isolation, atomic rollback, stale writes and cascade deletion');
