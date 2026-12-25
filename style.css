@@ -590,3 +590,121 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 @media(prefers-reduced-motion:reduce){
  .settings-dashboard .settings-fold>summary:after,.theme-tile{transition:none}
 }
+
+/* 17.0 · Бесконечность */
+.infinity-power{display:none}
+:root[data-infinity=on] .infinity-power{
+ display:flex;align-items:center;gap:12px;justify-content:space-between;
+ padding:10px 0;border-top:1px solid #ffffff20;font-size:15px;cursor:pointer
+}
+.infinity-power small{display:block;color:#b8cce1;margin-top:4px;line-height:1.35;font-size:12px}
+.infinity-power input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
+:root[data-infinity=on]{
+ --ice-light:.78;--ice-radius:14px;--ice-time:16s;--ice-border:#81d6ff99;
+ --ice-panel:linear-gradient(125deg,#0e2842e6,#051222ef 58%,#0a1f37e6)
+}
+:root[data-infinity=on][data-glow=low]{--ice-light:.42;--ice-radius:6px;--ice-border:#70b9e36b}
+:root[data-infinity=on][data-glow=high]{--ice-light:1;--ice-radius:21px;--ice-border:#8fddffd6}
+:root[data-infinity=on][data-motion=low]{--ice-time:32s}
+:root[data-infinity=on][data-motion=high]{--ice-time:10s}
+:root[data-infinity=on] body{
+ isolation:isolate;background:var(--base);color:#f3f9ff
+}
+/* Two static light arcs, behind all controls. Only the sparse star layer drifts. */
+:root[data-infinity=on] body::before,
+:root[data-infinity=on] body::after{
+ content:'';position:fixed;pointer-events:none;z-index:-1;
+ width:min(100%,720px);left:50%;margin-left:max(-50%,-360px);top:0;bottom:0;
+ opacity:var(--ice-light)
+}
+:root[data-infinity=on] body::before{
+ background:
+  radial-gradient(ellipse 75% 39% at 110% 36%,transparent 87%,#167dd31c 96%,#4bb7ff8c 99.3%,#cdf9ff 99.85%,#5cbcff99 100.2%,#278ffa32 102%,transparent 111%),
+  radial-gradient(ellipse 99% 54% at 6% 40%,transparent 93%,#3ca2fc44 99%,#90dcff 99.85%,#2186ff55 100.45%,transparent 104%),
+  radial-gradient(ellipse at 82% 9%,#1945788c,transparent 46%);
+ mask-image:linear-gradient(165deg,transparent 7%,#000 15%,#0005 32%,#0003 55%,#000 83%,transparent 99%)
+}
+:root[data-infinity=on] body::after{
+ top:-32px;bottom:-32px;
+ background:
+  radial-gradient(circle at 30% 46%,#d1f6ff 0 .65px,transparent 1.2px) 0 0/107px 139px,
+  radial-gradient(circle at 72% 21%,#8bcaff 0 .5px,transparent 1px) 0 0/79px 87px,
+  radial-gradient(circle at 43% 81%,white 0 .65px,#4cafff88 1px,transparent 3px) 0 0/217px 181px
+}
+:root[data-infinity=on] header img{filter:hue-rotate(-48deg) saturate(1.35);mix-blend-mode:screen}
+:root[data-infinity=on] .today-title span,
+:root[data-infinity=on] .today-name,
+:root[data-infinity=on] .today-forecast .home-disclaimer{color:#c3d9ee}
+:root[data-infinity=on] .today-dashboard>.card,
+:root[data-infinity=on] .diary-month .diary-entry,
+:root[data-infinity=on] .settings-dashboard>:is(.settings-fold,.settings-stack){
+ border-color:var(--ice-border);background:var(--ice-panel);
+ box-shadow:inset 0 0 var(--ice-radius) #429ffe24,0 6px 20px #0003;
+ backdrop-filter:none
+}
+:root[data-infinity=on] .today-dashboard>.card:is(.today-cycle,.today-moods,.today-forecast){
+ background:
+  radial-gradient(ellipse 24px 2px at 12% 0%,#d5fdff,transparent),
+  radial-gradient(ellipse 32px 2px at 88% 100%,#b4faff,transparent),var(--ice-panel)
+}
+:root[data-infinity=on] .today-hero{
+ background:radial-gradient(ellipse at 78% 40%,#11497d,transparent 64%),linear-gradient(115deg,#051329,#020815);
+ margin:1px;border-radius:17px;overflow:hidden
+}
+:root[data-infinity=on] .today-hero .day-art-image{object-position:50% 46%}
+:root[data-infinity=on] .today-hero .home-orbit{
+ box-shadow:0 0 var(--ice-radius) #38abff38,inset 0 0 var(--ice-radius) #4edaff14;
+ background:radial-gradient(circle,#040b18dd,#03122466)
+}
+:root[data-infinity=on] .today-hero .home-orbit::before{
+ background:conic-gradient(#a0eaff,#52f5ff var(--today-angle),transparent var(--today-angle)),
+ repeating-conic-gradient(#8acbffbc 0deg 1deg,transparent 1deg 6deg)
+}
+:root[data-infinity=on] .today-hero .home-orbit::after{
+ background:radial-gradient(circle at center 4px,#fff 0 3px,#88f8ff 4px,transparent 6px);
+ filter:drop-shadow(0 0 4px #64faff)
+}
+:root[data-infinity=on] .home-orbit-center::before,
+:root[data-infinity=on] .home-orbit-center::after{
+ content:'';pointer-events:none;position:absolute;inset:18% -8%;border-radius:50%;
+ border:1px solid transparent;border-left-color:#8ae8ff;border-right-color:#379aff;
+ transform:rotate(21deg);opacity:var(--ice-light);
+ filter:drop-shadow(0 0 3px #45bcff)
+}
+:root[data-infinity=on] .home-orbit-center::after{
+ transform:rotate(-17deg);inset:14% -6%;border-left-color:#3690f9;border-right-color:#c3fcff
+}
+:root[data-infinity=on] .today-start.primary{
+ color:#061b30;background:linear-gradient(117deg,#a1e2ff,#d6f5ff 48%,#84ceff);
+ border:1px solid #dcfaff;box-shadow:inset 0 0 9px #fff9,0 0 var(--ice-radius) #309cff55
+}
+:root[data-infinity=on] .today-mood[aria-pressed=true] :is(.today-face,.mood-icon){
+ color:#e4fdff;border-color:#acfbff;background:#126aab66;
+ box-shadow:inset 0 0 var(--ice-radius) #49d8ff99
+}
+:root[data-infinity=on] #nav{
+ background:linear-gradient(160deg,#102841f7,#030c1bf7);border:1px solid var(--ice-border);border-bottom:0;
+ box-shadow:inset 0 2px var(--ice-radius) #66cfff20;backdrop-filter:none
+}
+:root[data-infinity=on] #nav button:not([aria-current]){color:#bccfe6}
+:root[data-infinity=on] #nav button[aria-current]{color:#87f4ff}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-infinity=on][data-infinity-power=normal]:not([data-motion=off]):not([data-glow=off]) body:not([data-curtain]):not(:has(#pin-gate[open]))::after{
+  animation:infinity-drift calc(var(--ice-time) * 2) ease-in-out infinite alternate
+ }
+ :root[data-infinity=on][data-infinity-power=normal]:not([data-motion=off]):not([data-glow=off]) .home-orbit-center::before{
+  animation:infinity-orbit var(--ice-time) ease-in-out infinite alternate
+ }
+ :root[data-infinity=on][data-infinity-power=normal]:not([data-motion=off]):not([data-glow=off]) .home-orbit-center::after{
+  animation:infinity-counter var(--ice-time) ease-in-out infinite alternate
+ }
+}
+@keyframes infinity-drift{from{transform:translateY(22px)}to{transform:translateY(-22px)}}
+@keyframes infinity-counter{from{transform:rotate(-26deg);opacity:var(--ice-light)}to{transform:rotate(-12deg);opacity:.28}}
+@keyframes infinity-orbit{from{transform:rotate(12deg);opacity:.28}to{transform:rotate(23deg);opacity:var(--ice-light)}}
+:root[data-infinity=on][data-glow=off]{--ice-radius:0px;--ice-border:#54728b}
+:root[data-infinity=on][data-glow=off] :is(body,.home-orbit-center)::before,
+:root[data-infinity=on][data-glow=off] :is(body,.home-orbit-center)::after{content:none}
+:root[data-infinity=on][data-glow=off] .today-hero .home-orbit::after{filter:none}
+:root[data-infinity=on][data-glow=off] .today-dashboard>.card:is(.today-cycle,.today-moods,.today-forecast){background:var(--ice-panel)}
+:root[data-infinity=on][data-glow=off] .today-start.primary{box-shadow:none}
