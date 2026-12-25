@@ -190,18 +190,30 @@ console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and 
 }
 console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup, calendar and persistence');
 
+(async()=>{
 {
  const {ctx,document:doc,timers,panel,appearance}=boot();
  const logo=new Element(),body=new Element(),events={},win={};
  logo.tagName='IMG';
  doc.body=body;
- doc.addEventListener=(name,fn)=>events[name]=fn;
- ctx.window.addEventListener=(name,fn)=>win[name]=fn;
+ function listen(host,name,fn){(host[name]??=new Set()).add(fn)}
+ doc.addEventListener=(name,fn)=>listen(events,name,fn);
+ doc.removeEventListener=(name,fn)=>events[name].delete(fn);
+ ctx.window.addEventListener=(name,fn)=>listen(win,name,fn);
+ ctx.window.removeEventListener=(name,fn)=>win[name].delete(fn);
  doc.querySelector=()=>body.children.find(el=>el.open);
- let image;
+ let video,scene,requested,blocked=false,revoked=0;
+ ctx.AbortController=AbortController;
+ ctx.URL={createObjectURL:()=> 'blob:gojo',revokeObjectURL:()=>revoked++};
+ ctx.fetch=async path=>{requested=path;return {ok:true,blob:async()=>new Blob(['clip'])}};
  doc.createElement=tag=>{
   const el=new Element();
-  if(tag==='img')image=el;
+  if(tag==='video'){
+   video=el;
+   el.pause=el.removeAttribute=el.load=()=>{};
+   el.play=async()=>{if(blocked)throw Error('blocked');el.onplaying()};
+  }
+  if(tag==='dialog')scene=el;
   el.remove=()=>{el.isConnected=false};
   el.close=()=>{el.open=false};
   el.showModal=()=>{el.open=true};
@@ -209,31 +221,33 @@ console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup
  };
  ctx.mugenUnlimitedVoid(logo);
  const hold=()=>{down(logo);assert(!timers.has(1000));timers.get(2000)()};
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
  down(logo);logo.handlers.pointerup();assert(!timers.has(2000));
  down(logo);logo.handlers.pointermove({clientX:5,clientY:45});assert(!timers.has(2000));
- down(logo);doc.hidden=true;events.visibilitychange();assert(!timers.has(2000));doc.hidden=false;
+ down(logo);doc.hidden=true;events.visibilitychange.forEach(fn=>fn());assert(!timers.has(2000));doc.hidden=false;
  doc.documentElement.dataset.infinityPower='save';down(logo);assert(!timers.has(2000));
  doc.documentElement.dataset.infinityPower='normal';
  appearance.easter=false;down(logo);assert(!timers.has(2000));appearance.easter=true;
- doc.body.dataset.curtain='on';hold();assert(!image);delete doc.body.dataset.curtain;
- hold();assert.equal(image.src,'./assets/unlimited-void.webp');
- image.onerror();assert.equal(saved.size,8);assert.equal(body.children.length,0);
- hold();image.onload();
- const scene=body.children.at(-1);
- assert(scene.open);
- assert(panel().includes('Открыто 9 из 12'));
- assert(boot().panel().includes('Необъятная пустота'));
+ doc.body.dataset.curtain='on';hold();assert(!video);delete doc.body.dataset.curtain;
+ blocked=true;hold();await settle();assert(!scene.open);assert.equal(saved.size,8);
+ blocked=false;hold();await settle();
+ assert.equal(requested,'./assets/unlimited-void.mp4');
+ assert(scene.open&&video.playsInline&&video.muted);
+ assert.deepEqual(scene.children,[video]);
  scene.handlers.click({detail:1});assert(scene.open);
  scene.handlers.pointerdown();scene.handlers.click({detail:1});
- assert(!scene.open&&!timers.has(4000));
- hold();image.onload();timers.get(4000)();
- assert(!body.children.at(-1).open);
- hold();image.onload();win.pagehide();assert(!body.children.at(-1).open);
- hold();const delayed=image;win.pagehide();delayed.onload();assert.equal(body.children.length,3);
+ assert(!scene.open&&!timers.has(8500));
+ assert(panel().includes('Открыто 9 из 12'));
+ assert(boot().panel().includes('Необъятная пустота'));
+ hold();await settle();video.onended();assert(!scene.open);
+ hold();await settle();timers.get(8500)();assert(!scene.open);
+ hold();win.pagehide.forEach(fn=>fn());await settle();assert(!scene.open);
+ assert.equal(video.src,undefined);
  logo.handlers.keydown({key:'Enter',preventDefault(){}});
- image.onload();body.children.at(-1).handlers.cancel({preventDefault(){}});
- assert(!body.children.at(-1).open);
- assert.equal(saved.size,9);
+ await settle();scene.handlers.cancel({preventDefault(){}});
+ assert(!scene.open);
+ assert.equal(revoked,5);assert.equal(saved.size,9);
+ assert.equal(win.pagehide.size,1);assert.equal(events.visibilitychange.size,1);
 }
 console.log('PASS: logo hold, load failure, lock, dismissal, timeout, hidden page and ninth discovery');
 {
@@ -324,7 +338,6 @@ for(const width of [320,390]){
 }
 console.log('PASS: Sukuna hold, gestures, eligibility, alignment, cleanup and eleventh discovery');
 
-(async()=>{
  const {ctx,document:doc,timers,panel,appearance}=boot();
  const hero=new Element(),body=new Element(),events={},win={};
  hero.parentElement={open:false};
