@@ -134,16 +134,38 @@ function mugenButton(label,action,cls='home-button'){const b=mugenNode('button',
 function mugenValidCopy(data){
  const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
  const date=value=>mugenOrdinal(value)!==null;
+ const strings=value=>value==null||(Array.isArray(value)&&value.every(item=>typeof item==='string'));
+ function validEntry(entry){
+  return record(entry)&&strings(entry.tags)&&strings(entry.symptoms)&&
+   ['note','mood','flow'].every(k=>entry[k]==null||typeof entry[k]==='string')&&
+   (entry.pain==null||(Number.isInteger(entry.pain)&&entry.pain>=0&&entry.pain<=10))&&
+   (entry.observations==null||(Array.isArray(entry.observations)&&entry.observations.every(item=>
+    record(item)&&typeof item.category==='string'&&typeof item.value==='string')));
+ }
  return record(data)&&data.onboardingComplete===true&&Number.isInteger(data.theme)&&!!themes[data.theme]&&
   (!data.lastStart||date(data.lastStart))&&
   (data.periodStarts==null||(Array.isArray(data.periodStarts)&&data.periodStarts.every(date)))&&
   (data.periodEnds==null||(record(data.periodEnds)&&Object.entries(data.periodEnds).every(([start,end])=>date(start)&&date(end)&&end>=start)))&&
-  (data.entries==null||(record(data.entries)&&Object.entries(data.entries).every(([day,entry])=>date(day)&&record(entry))));
+  (data.entries==null||(record(data.entries)&&Object.entries(data.entries).every(([day,entry])=>date(day)&&validEntry(entry))));
 }
 function mugenCopyLoss(from,to){
  const entries=mugenEntries(from),next=mugenEntries(to);
  const details=entry=>entry&&Object.keys(entry).some(k=>k!=='periodStart'&&k!=='updatedAt');
- const missing=Object.keys(entries).filter(day=>!next[day]||
+ // Edits can change values. A cleared field, removed tag or dropped answer needs review.
+ function lostFields(before,after){
+  if(!before||!after)return false;
+  const filled=v=>v!=null&&(typeof v!=='string'||v.trim()!=='');
+  for(const key of ['note','mood','flow','pain'])if(filled(before[key])&&!filled(after[key]))return true;
+  for(const key of ['tags','symptoms']){
+   if(Array.isArray(before[key])&&before[key].some(item=>!Array.isArray(after[key])||!after[key].includes(item)))return true;
+  }
+  if(before.observations?.length){
+   const kept=mugenObservationMap(after);
+   for(const category of mugenObservationMap(before).keys())if(!kept.has(category))return true;
+  }
+  return false;
+ }
+ const missing=Object.keys(entries).filter(day=>!next[day]||lostFields(entries[day],next[day])||
   (entries[day]?.updatedAt&&!next[day].updatedAt)||(details(entries[day])&&!details(next[day])));
  const starts=new Set(mugenStarts(to));
  const cycles=mugenStarts(from).filter(day=>!starts.has(day));

@@ -391,6 +391,20 @@ await delay(70);
 assert(unsaved.find('Восстановить из облака'));
 assert.equal(unsaved.local().theme,5);
 assert.deepEqual(await snapshot(),updated);
+// An export prepared before a local edit must not be presented as current.
+const staleFile=device(original);
+await delay(40);
+staleFile.ctx.File=File;
+let shared=false;
+staleFile.ctx.navigator.canShare=()=>true;
+staleFile.ctx.navigator.share=async()=>{shared=true};
+byLabel(staleFile,'Пароль копии').value='example-test-passphrase';
+await staleFile.click('Подготовить зашифрованную копию');
+staleFile.store.set('mugen:v1',JSON.stringify(nextDiary));
+await staleFile.click('Сохранить файл на устройство');
+assert(!shared&&!staleFile.store.has('mugen:export:v1'));
+assert(staleFile.find('Дневник изменился. Подготовь новую копию перед сохранением.'));
+assert.deepEqual(staleFile.local(),nextDiary);
 // A backup preview must not overwrite edits made after the preview.
 const fileDiary=device({...nextDiary,entries:{...nextDiary.entries,'2026-02-01':{note:'keep'}}});
 await delay(60);
@@ -419,6 +433,26 @@ await cleanRestore.click('Проверить копию');
 await cleanRestore.click('Подтвердить восстановление');
 assert.deepEqual(cleanRestore.local().entries,nextDiary.entries);
 assert.deepEqual(await snapshot(),updated);
+// Same dates and a remaining mood must not hide a missing note or symptom.
+const sameDates={...nextDiary,entries:{...nextDiary.entries,'2026-01-28':{mood:'Хорошее'}}};
+const sameDay=device(nextDiary,chromeAgain.store,'',cookie,new Map(chromeKeys));
+await until(()=>sameDay.badge.dataset.sync==='ok');
+sameDay.evaluate('storage.write('+JSON.stringify(sameDates)+')');
+await sameDay.click('Синхронизировать сейчас');
+assert(sameDay.find('Восстановить из облака'));
+assert.deepEqual(sameDay.local(),sameDates);
+assert.deepEqual(await snapshot(),updated);
+assert(!sameDay.requests.some(([url,body])=>url==='/api/sync'&&body));
+const moreDetail={...nextDiary,entries:{...nextDiary.entries,'2026-01-28':{...nextDiary.entries['2026-01-28'],symptoms:['А']}}};
+const sameFile=device(moreDetail);
+await delay(40);
+byLabel(sameFile,'Файл копии').files=[exported];
+byLabel(sameFile,'Пароль копии').value='example-test-passphrase';
+await sameFile.click('Проверить копию');
+assert(tree(sameFile.screen).some(n=>n.textContent?.includes('В файле отсутствуют местные данные')));
+sameFile.ctx.confirm=()=>false;
+await sameFile.click('Подтвердить восстановление');
+assert.deepEqual(sameFile.local(),moreDetail);
 // Even equal counts can hide a missing day. The two versions must stay separate.
 const partial=device(nextDiary,chromeAgain.store,'',cookie,new Map(chromeKeys));
 await until(()=>partial.badge.dataset.sync==='ok');

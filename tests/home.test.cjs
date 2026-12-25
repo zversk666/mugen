@@ -614,3 +614,21 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
  }
  assert.equal(ctx.mugenWelcome({}, {},at(1)).heading,'Доброе утро');
 }
+
+// A date can survive a restore while some of its contents disappear.
+{
+ const copy=extra=>({theme:0,onboardingComplete:true,entries:{'2025-03-04':{updatedAt:1,mood:'Хорошее',...extra}}});
+ const observation={category:'Сон',value:'Хорошо'};
+ const fields={note:'Текст',flow:'Нет',pain:0,symptoms:['А','Б'],tags:['а','б'],observations:[observation]};
+ for(const [key,value] of Object.entries(fields)){
+  assert.match(ctx.mugenCopyLoss(copy({[key]:value}),copy({})),/дней с записями — 1/,key);
+ }
+ assert(ctx.mugenCopyLoss(copy({mood:'Хорошее'}),copy({mood:null})));
+ assert(ctx.mugenCopyLoss(copy(fields),copy({...fields,symptoms:['А','В']})));
+ assert(ctx.mugenCopyLoss(copy(fields),copy({...fields,tags:['а']})));
+ assert(ctx.mugenCopyLoss(copy(fields),copy({...fields,observations:[{category:'Другое',value:'Хорошо'}]})));
+ assert.equal(ctx.mugenCopyLoss(copy(fields),copy({...fields,pain:4,note:'Новый текст',symptoms:['Б','А'],observations:[{...observation,value:'Плохо'}]})),'');
+ assert.equal(ctx.mugenCopyLoss(copy({note:'',tags:[],symptoms:[],pain:null}),copy({})),'');
+ assert(ctx.mugenValidCopy(copy(fields)));
+ for(const invalid of [{symptoms:'А'},{tags:[null]},{observations:{}},{note:{}},{pain:11}])assert(!ctx.mugenValidCopy(copy(invalid)));
+}
