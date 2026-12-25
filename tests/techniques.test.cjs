@@ -30,8 +30,8 @@ function boot(blocked=false){
  return {ctx,document,screen,panel,ring,timers,appearance};
 }
 const {ctx,document:doc,screen,panel,ring,timers,appearance}=boot();
-assert(panel().includes('Открыто 0 из 7'));
-assert.equal(panel().filter(s=>s==='?').length,7);
+assert(panel().includes('Открыто 0 из 8'));
+assert.equal(panel().filter(s=>s==='?').length,8);
 assert(!panel().includes('Пурпурный'));
 const down=r=>r.handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
 const gojo=ring('infinity');
@@ -43,7 +43,7 @@ const slot=new Element();ctx.mugenResonance(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
-assert(panel().includes('Открыто 1 из 7'));
+assert(panel().includes('Открыто 1 из 8'));
 const reload=boot();
 assert(reload.panel().includes('Пурпурный'));
 reload.ring('infinity').mugenEffect({preventDefault(){}});
@@ -53,11 +53,11 @@ for(const id of ['shrine','shadows','resonance','flash','love']){
 }
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
-assert(boot().panel().includes('Открыто 6 из 7'));
+assert(boot().panel().includes('Открыто 6 из 8'));
 assert.equal(ring('neutral').handlers.pointerdown,undefined);
 const temp=boot(true);
 temp.ring('love').mugenEffect({preventDefault(){}});
-assert(temp.panel().includes('Открыто 1 из 7'));
+assert(temp.panel().includes('Открыто 1 из 8'));
 assert(temp.panel().some(s=>s?.includes('до перезагрузки')));
 console.log('PASS: techniques, cancellation, energy saver, neutral theme, persistence, deduplication and fallback');
 
@@ -109,7 +109,7 @@ console.log('PASS: techniques, cancellation, energy saver, neutral theme, persis
  now+=200;frame(now);assert(canvas.isConnected);
  now+=250;frame(now);assert(!canvas.isConnected);assert.equal(frame,null);
  assert.equal(saved.size,7);
- assert(boot().panel().includes('Открыто 7 из 7'));
+ assert(boot().panel().includes('Открыто 7 из 8'));
  assert(boot().panel().includes('Пурпурный'));
  assert(boot().panel().includes('Бесконечность'));
  event('pointerdown');event('pointermove',240);event('pointercancel');
@@ -129,3 +129,53 @@ console.log('PASS: techniques, cancellation, energy saver, neutral theme, persis
  event('pointerdown');event('pointermove',240);assert.equal(frame,null);
 }
 console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and existing discoveries');
+
+{
+ const {ctx,document:doc,timers,panel,appearance}=boot();
+ const hero=new Element(),slot=new Element(),img=new Element();
+ hero.parentElement={open:false};
+ hero.classList={contains:name=>name==='today-hero'};
+ img.getBoundingClientRect=()=>({left:140,right:360,top:50,bottom:300});
+ Object.assign(img,{clientWidth:220,clientHeight:250,offsetLeft:0,offsetTop:0});
+ ctx.getComputedStyle=()=>({objectPosition:'50% 46%'});
+ doc.createElementNS=()=>{const el=new Element();el.remove=()=>{el.isConnected=false};return el};
+ ctx.mugenSixEyes(hero,slot,img);
+ const tap=(x=230,blocked=false,target=null)=>{
+  let prevented=false;
+  hero.handlers.click({detail:1,clientX:x,clientY:120,target:{closest:()=>target},defaultPrevented:blocked,preventDefault(){prevented=true}});
+  return prevented;
+ };
+ assert(!tap(72));
+ assert(!tap(200,true));
+ assert(!tap(210,false,'ring'));
+ assert(tap());
+ timers.get(320)();
+ assert(hero.parentElement.open);
+ tap();hero.handlers.pointercancel();tap();
+ assert.equal(slot.children.length,0);
+ hero.handlers.pointermove({buttons:1,clientX:147,clientY:130});
+ tap();tap(235);
+ assert(hero.parentElement.open);
+ assert.equal(slot.children.length,1);
+ assert.equal(hero.dataset.sixEyes,'active');
+ const layer=slot.children[0];
+ assert(Math.abs(parseFloat(layer.style.width)-220)<.01);
+ assert(Math.abs(parseFloat(layer.style.top)-(250-1200*220/729)*.46)<.01);
+ assert(panel().includes('Открыто 8 из 8'));
+ assert(boot().panel().includes('Шесть глаз'));
+ tap();tap();assert.equal(slot.children.length,1);
+ timers.get(3000)();
+ assert.equal(hero.dataset.sixEyes,'ready');
+ assert(!layer.isConnected);
+ appearance.easter=false;assert(!tap());
+ appearance.easter=true;doc.documentElement.dataset.infinityPower='save';assert(!tap());
+ doc.documentElement.dataset.infinityPower='normal';
+ const calendar=new Element();
+ calendar.classList={contains:name=>name==='calendar-hero'};
+ ctx.mugenSixEyes(calendar,slot,img);
+ slot.handlers.keydown({key:'Enter',preventDefault(){}});
+ assert.equal(calendar.dataset.sixEyes,'active');
+ timers.get(3000)();
+ assert.equal(saved.size,8);
+}
+console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup, calendar and persistence');

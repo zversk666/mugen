@@ -1350,3 +1350,30 @@ summary.technique-label :is(strong,.technique-seal){color:var(--accent);border-c
  position:absolute;inset:0 0 auto;width:100%;display:block;z-index:1;pointer-events:none;
  mask-image:linear-gradient(to bottom,#000 90%,transparent)
 }
+
+/* MUGEN 19.2 · Шесть глаз */
+[data-six-eyes]{touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[data-six-eyes] .day-art-slot{overflow:hidden}
+.calendar-hero[data-six-eyes] .day-art-slot:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.six-eyes-light{position:absolute;max-width:none;max-height:none;pointer-events:none;z-index:1}
+[data-six-eyes=active] .day-art-image{animation:eyes-dusk 3s ease-in-out both}
+[data-six-eyes=active] .six-eyes-light{animation:eyes-light 3s ease-in-out both}
+.six-eyes-trails{stroke-dasharray:95 14 45 12;animation:eyes-flow 3s ease-out both}
+.six-eyes-sparks{animation:eyes-rise 1.5s ease-out 2}
+:root[data-motion=low] :is(.six-eyes-trails,.six-eyes-sparks){animation:none}
+:root[data-glow=low] .six-eyes-light{filter:brightness(.8)}
+@keyframes eyes-dusk{
+ 0%,100%{filter:none}
+ 15%,76%{filter:brightness(.62) saturate(.85) drop-shadow(0 0 3px #4cdfff)}
+}
+@keyframes eyes-light{
+ 0%,100%{opacity:0}
+ 13%,76%{opacity:1}
+ 45%{opacity:.86}
+}
+@keyframes eyes-flow{from{stroke-dashoffset:150}to{stroke-dashoffset:-120}}
+@keyframes eyes-rise{from{opacity:0;transform:translateY(12px)}35%{opacity:1}to{opacity:0;transform:translateY(-21px)}}
+@media(prefers-reduced-motion:reduce){
+ [data-six-eyes=active] .day-art-image{animation:none}
+ .six-eyes-light{display:none}
+}
