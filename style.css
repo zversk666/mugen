@@ -284,3 +284,22 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .session-item .home-muted{font-size:.875rem;line-height:1.45}
 .session-current{color:var(--accent);font-weight:600}
 .session-panel .home-button{white-space:normal;min-height:44px;line-height:1.3;margin-top:6px}
+
+.pin-settings{padding:0 0 16px}
+#pin-gate{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:calc(env(safe-area-inset-top) + 22px) 20px calc(env(safe-area-inset-bottom) + 22px);background:radial-gradient(ellipse at top,#2b2347,#100d1c 68%);color:#eee8fa;overflow:auto;overscroll-behavior:contain}
+#pin-gate[open]{display:flex;flex-direction:column;align-items:center}
+#pin-gate::backdrop,body[data-curtain]{background:#100d1c}
+body:has(#pin-gate[open]){overflow:hidden}
+.pin-box{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:14px;width:min(100%,360px);margin:auto;text-align:center;flex:none}
+.pin-box img{justify-self:center;border-radius:16px}
+.pin-brand{letter-spacing:.3em;font-size:13px;color:#c7bcfa}
+.pin-box h2,.pin-box p{margin:0}
+.pin-box small,.pin-box .home-muted{font-size:14px;line-height:1.45;color:#d0c8e3}
+.pin-box .pin-field{display:block;width:100%;min-width:0;padding:13px 10px;min-height:48px;font:inherit;color:#fff;border:1px solid #ffffff40;border-radius:14px;background:#231d35;text-align:center}
+.pin-box .pin-field::placeholder{color:#c3b9d1}
+.pin-box label{display:flex;align-items:center;gap:10px;text-align:left;min-height:44px}
+.pin-box input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--accent);padding:0}
+.pin-code{font-size:17px;line-height:1.6;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;color:#cfddff;border:1px solid #ffffff30;padding:10px;border-radius:12px}
+.pin-message{color:#ffb7bf;font-size:15px}
+.pin-message:empty{display:none}
+body[data-background] #pin-gate>*{visibility:hidden!important}
