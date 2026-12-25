@@ -1,4 +1,4 @@
-const CACHE='mugen-shell-v22.2';
+const CACHE='mugen-shell-v22.3';
 // Cloudflare builds replace this suffix with a digest of the published media.
 const MEDIA_CACHE='mugen-media-v21.0';
 const SHELL=[
@@ -95,7 +95,7 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
   const voice=prefs.messages?.[day]||prefs.fallback?.[(Date.parse(day+'T00:00:00Z')/86400000)%8];
   const parts=[];
   if(voice){
-   title+=' · '+voice.name;
+   title+=' · '+(voice.symbol?voice.symbol+' ':'')+voice.name;
    parts.push(voice.line);
    const scheduled=new Date(day+'T'+prefs.time+':00').getTime()/60000;
    if(now>=scheduled&&now-scheduled<=60)scheduledDay=day;

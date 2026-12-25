@@ -73,15 +73,21 @@ const mugenVoices={
   'Давай прогуляемся, пока Сатору нас не нашёл.',
   'Какую часть этого дня ты хотела бы сохранить?']
 };
-function mugenVoiceFor(day,phase,kind,privateText,time){
+const mugenVoiceSymbols={sukuna:'⛩️',gojo:'∞',yuta:'💍',megumi:'🐺',itadori:'⚡',nanami:'⏱️',toji:'🗡️',geto:'🌀'};
+function mugenFavorite(value){
+ return typeof value==='string'&&Object.hasOwn(mugenVoices,value)?value:'auto';
+}
+function mugenVoiceFor(day,phase,kind,privateText,time,choice){
  const n=mugenOrdinal(day);
  const regular=['sukuna','gojo','yuta','megumi','itadori'];
  const guests=['nanami','toji','geto'];
  const byPhase={start:'sukuna',period:'sukuna',follicular:'gojo',ovulation:'yuta',luteal:'megumi'};
  // Private rotation is independent of the cycle, including on forecast days.
  let hero=privateText?regular[n%5]:byPhase[phase]||'itadori';
+ const fixed=mugenFavorite(choice);
  const guest=n%14===0;
- if(guest)hero=guests[Math.floor(n/14)%3];
+ if(fixed!=='auto')hero=fixed;
+ else if(guest)hero=guests[Math.floor(n/14)%3];
  else if(!privateText){
   if(kind==='start')hero='sukuna';
   else if(kind==='before')hero='megumi';
@@ -90,8 +96,8 @@ function mugenVoiceFor(day,phase,kind,privateText,time){
  const [name,...lines]=mugenVoices[hero];
  const hour=Number(time.slice(0,2));
  const greeting=hour<5?'':hour<12?'Доброе утро! ':hour>=18?'Добрый вечер! ':'';
- const index=guest?Math.floor(n/42):hero==='itadori'?Math.floor(n/4)+n:n;
- return {name,line:greeting+lines[index%lines.length]};
+ const index=fixed!=='auto'?n:guest?Math.floor(n/42):hero==='itadori'?Math.floor(n/4)+n:n;
+ return {name,symbol:mugenVoiceSymbols[hero],line:greeting+lines[index%lines.length]};
 }
 // Device-only preferences. Use local calendar days, including across UTC midnight.
 function mugenReminderPlan(data,prefs,now=new Date(),lastDay=''){
@@ -105,19 +111,20 @@ function mugenReminderPlan(data,prefs,now=new Date(),lastDay=''){
  const daily=at(today)>current&&today!==lastDay?at(today):at(mugenDate(mugenOrdinal(today)+1));
  const display=prefs.private?{}:{diary:prefs.diary,events};
  if(prefs.hybrid){
-  const messages={};
+  const messages={},favorite=mugenFavorite(prefs.favorite);
   function prepare(day){
    const kind=events.find(([minute])=>minute===at(day))?.[1];
    const phase=prefs.private?'':mugenCycle(data,day,parameters).phase;
-   const voice=mugenVoiceFor(day,phase,kind,prefs.private,prefs.time);
+   const voice=mugenVoiceFor(day,phase,kind,prefs.private,prefs.time,favorite);
    messages[day]=voice;
   }
   // Prepare local dates so a background push needs no access to the diary.
   for(let i=0;i<35;i++)prepare(mugenDate(mugenOrdinal(today)+i));
   if(!prefs.private)for(const [time] of future)prepare(mugenDay(new Date(time*60000)));
   // After a long absence use neutral lines instead of an outdated phase.
-  const [name,...lines]=mugenVoices.itadori;
-  display.fallback=lines.map(line=>({name,line}));
+  const hero=favorite==='auto'?'itadori':favorite;
+  const [name,...lines]=mugenVoices[hero];
+  display.fallback=lines.map(line=>({name,symbol:mugenVoiceSymbols[hero],line}));
   display.messages=messages;
   display.time=prefs.time;
  }
@@ -220,29 +227,43 @@ const mugenReminders=(()=>{
   time.type='time';time.value=prefs.time;label.append(time);panel.append(label);
   const privacy=toggle('Приватный текст на экране',prefs.private);
   const hybrid=toggle('Гибридный режим · Реплики персонажей',!!prefs.hybrid);
+  const favorite=node('select'),sender=node('label','home-field','Кто присылает уведомления');
+  const auto=node('option','','Автоматически');auto.value='auto';favorite.append(auto);
+  for(const [id,[name]] of Object.entries(mugenVoices)){
+   const option=node('option','',mugenVoiceSymbols[id]+' '+name);
+   option.value=id;favorite.append(option);
+  }
+  favorite.value=mugenFavorite(prefs.favorite);
+  sender.append(favorite);panel.append(sender);
   const preview=node('div','reminder-preview'),explanation=node('small','home-muted');
-  panel.append(preview,explanation);
+  preview.setAttribute('aria-live','polite');
+  panel.append(node('small','home-muted','Пример уведомления'),preview,explanation);
   function refreshPreview(){
+   sender.hidden=!hybrid.checked;
    const data=storage.read()||{};
    const options={diary:diary.checked,before:before.checked,start:start.checked,days:Number(days.value),
-    private:privacy.checked,hybrid:hybrid.checked,time:time.value||'20:00'};
+    private:privacy.checked,hybrid:hybrid.checked,favorite:favorite.value,time:time.value||'20:00'};
    const plan=mugenReminderPlan(data,options);
    const minute=plan.schedule.times[0];
    const day=mugenDay(minute?new Date(minute*60000):new Date());
    const voice=plan.display.messages?.[day]||plan.display.fallback?.[mugenOrdinal(day)%8];
    const kind=plan.display.events?.find(([at])=>at===minute)?.[1];
-   const title=voice?'MUGEN · '+voice.name:'MUGEN';
+   const title=voice?'MUGEN · '+voice.symbol+' '+voice.name:'MUGEN';
    const parts=voice?[voice.line]:[];
    if(kind==='before')parts.push('По прогнозу скоро могут начаться месячные.');
    if(kind==='start')parts.push('Сегодня предполагаемое начало месячных.');
    if(plan.display.diary)parts.push('Время заполнить дневник.');
-   preview.replaceChildren(node('small','home-muted','Пример уведомления'),node('strong','',title),
-    node('span','',parts.join(' ')||'У тебя напоминание'));
-   explanation.textContent=privacy.checked?(hybrid.checked?'Без упоминания цикла и дневника. Персонажи сменяются независимо от фазы.':'Содержание напоминания скрыто.'):
-    (hybrid.checked?'Герой зависит от предполагаемой фазы. Иногда приходят реплики других персонажей. ':'')+
+   const icon=node('img'),copy=node('div','reminder-copy');
+   icon.src='./gojo-180.png';icon.alt='';
+   copy.append(node('strong','',title),node('span','',parts.join(' ')||'У тебя напоминание'));
+   preview.replaceChildren(icon,copy,node('small','',options.time));
+   const rotation=hybrid.checked&&favorite.value==='auto';
+   explanation.textContent=privacy.checked?
+    (rotation?'Персонажи сменяются независимо от фазы. ':'')+'Цикл и дневник в тексте не упоминаются.':
+    (rotation?'Герой зависит от предполагаемой фазы. Иногда приходят реплики других персонажей. ':'')+
     'На экране блокировки могут быть видны сведения о цикле и дневнике.';
   }
-  for(const field of [hybrid,privacy,diary,days,start,time])field.onchange=refreshPreview;
+  for(const field of [hybrid,favorite,privacy,diary,days,start,time])field.onchange=refreshPreview;
   before.onchange=()=>{advance.hidden=!before.checked;refreshPreview()};
   refreshPreview();
   panel.append(node('small','home-muted','Одно уведомление в выбранное время. Прогноз относится к следующему циклу. Для подключения войди в аккаунт. Сервер получит адрес подписки и время отправки. Без ежедневного напоминания по датам отправки можно узнать прогноз. После выхода напоминания продолжатся до отключения.'));
@@ -335,7 +356,7 @@ const mugenReminders=(()=>{
     const sub=existing||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
     existing=sub;
     const updated={device:read()?.device||encode(crypto.getRandomValues(new Uint8Array(32))),
-     prefs:{diary:diary.checked,before:before.checked,start:start.checked,private:privacy.checked,hybrid:hybrid.checked,days:Number(days.value),time:time.value}};
+     prefs:{diary:diary.checked,before:before.checked,start:start.checked,private:privacy.checked,hybrid:hybrid.checked,favorite:favorite.value,days:Number(days.value),time:time.value}};
     write(updated);
     await update(updated,sub,true);
    }catch(e){
