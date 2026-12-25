@@ -130,6 +130,33 @@ const mugenPhaseInfo={
 };
 function mugenNode(tag,cls,content){const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=content;return e}
 function mugenButton(label,action,cls='home-button'){const b=mugenNode('button',cls,label);b.type='button';b.onclick=action;return b}
+// Cloud and file restores use the same checks before replacing a diary.
+function mugenValidCopy(data){
+ const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ const date=value=>mugenOrdinal(value)!==null;
+ return record(data)&&data.onboardingComplete===true&&Number.isInteger(data.theme)&&!!themes[data.theme]&&
+  (!data.lastStart||date(data.lastStart))&&
+  (data.periodStarts==null||(Array.isArray(data.periodStarts)&&data.periodStarts.every(date)))&&
+  (data.periodEnds==null||(record(data.periodEnds)&&Object.entries(data.periodEnds).every(([start,end])=>date(start)&&date(end)&&end>=start)))&&
+  (data.entries==null||(record(data.entries)&&Object.entries(data.entries).every(([day,entry])=>date(day)&&record(entry))));
+}
+function mugenCopyLoss(from,to){
+ const entries=mugenEntries(from),next=mugenEntries(to);
+ const details=entry=>entry&&Object.keys(entry).some(k=>k!=='periodStart'&&k!=='updatedAt');
+ const missing=Object.keys(entries).filter(day=>!next[day]||
+  (entries[day]?.updatedAt&&!next[day].updatedAt)||(details(entries[day])&&!details(next[day])));
+ const starts=new Set(mugenStarts(to));
+ const cycles=mugenStarts(from).filter(day=>!starts.has(day));
+ const ends=Object.keys(from.periodEnds||{}).filter(day=>!to.periodEnds?.[day]);
+ const parameters=['lastStart','cycleLength','periodLength'].some(k=>from[k]&&!to[k]);
+ if(!missing.length&&!cycles.length&&!ends.length&&!parameters)return '';
+ const parts=[];
+ if(missing.length)parts.push('дней с записями — '+missing.length);
+ if(cycles.length)parts.push('дат начала — '+cycles.length);
+ if(ends.length)parts.push('дат окончания — '+ends.length);
+ if(parameters)parts.push('параметры цикла');
+ return parts.join(', ');
+}
 function mugenEntries(data){return data.entries&&typeof data.entries==='object'&&!Array.isArray(data.entries)?data.entries:{}}
 /* The catalog controls available choices, not historical diary records. */
 const mugenDefaultSymptoms=Object.freeze(['Усталость','Спазмы','Головная боль','Вздутие','Тошнота','Боль в спине','Чувствительность груди','Акне']);

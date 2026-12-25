@@ -60,7 +60,7 @@ function keyDB(keys){
   return req;
  }};
 }
-function device(initial,existing,hash='',session=cookie,keys,offline=false){
+function device(initial,existing,hash='',session=cookie,keys,offline=false,settings=true){
  const badge=new Element('span');
  const store=new Map(existing),screen=new Element('main'),nav=new Element('nav'),root=new Element('html');
  root.dataset.mugenCloud='true';
@@ -80,7 +80,7 @@ function device(initial,existing,hash='',session=cookie,keys,offline=false){
   }});
  const evaluate=src=>vm.runInContext(src,ctx);
  for(const file of ['home.js','sync.js','app.js'])evaluate(read(file));
- if(initial&&!hash)evaluate('show(4)');
+ if(settings&&initial&&!hash)evaluate('show(4)');
  const find=text=>tree(screen).find(n=>n.textContent===text);
  const click=async text=>{
   const button=find(text);
@@ -340,6 +340,48 @@ await delay(70);
 assert(unsaved.find('Восстановить из облака'));
 assert.equal(unsaved.local().theme,5);
 assert.deepEqual(await snapshot(),updated);
+// A backup preview must not overwrite edits made after the preview.
+const fileDiary=device({...nextDiary,entries:{...nextDiary.entries,'2026-02-01':{note:'keep'}}});
+await delay(60);
+byLabel(fileDiary,'Файл копии').files=[exported];
+byLabel(fileDiary,'Пароль копии').value='example-test-passphrase';
+await fileDiary.click('Проверить копию');
+assert(fileDiary.find('Копия проверена'));
+assert(tree(fileDiary.screen).some(n=>n.textContent?.includes('В файле отсутствуют местные данные')));
+fileDiary.ctx.confirm=()=>false;
+await fileDiary.click('Подтвердить восстановление');
+assert.equal(fileDiary.local().entries['2026-02-01'].note,'keep');
+fileDiary.ctx.confirm=()=>true;
+fileDiary.evaluate('storage.write({...storage.read(),theme:4})');
+await fileDiary.click('Подтвердить восстановление');
+assert(fileDiary.find('Данные или файл изменились. Проверь копию заново.'));
+assert.equal(fileDiary.local().theme,4);
+assert.equal(fileDiary.local().entries['2026-02-01'].note,'keep');
+assert.equal(fileDiary.evaluate('mugenValidCopy({...storage.read(),entries:[]})'),false);
+assert.equal(fileDiary.evaluate('mugenValidCopy({...storage.read(),entries:{"2026-02-31":{}}})'),false);
+assert.equal(fileDiary.evaluate('mugenValidCopy({...storage.read(),periodEnds:{"2026-01-02":"2026-01-01"}})'),false);
+const cleanRestore=device(original);
+await delay(40);
+byLabel(cleanRestore,'Файл копии').files=[exported];
+byLabel(cleanRestore,'Пароль копии').value='example-test-passphrase';
+await cleanRestore.click('Проверить копию');
+await cleanRestore.click('Подтвердить восстановление');
+assert.deepEqual(cleanRestore.local().entries,nextDiary.entries);
+assert.deepEqual(await snapshot(),updated);
+// Even equal counts can hide a missing day. The two versions must stay separate.
+const partial=device(nextDiary,chromeAgain.store,'',cookie,new Map(chromeKeys));
+await until(()=>partial.badge.dataset.sync==='ok');
+const shifted={...nextDiary,entries:{...original.entries,'2026-02-01':{note:'new'}}};
+partial.evaluate('storage.write('+JSON.stringify(shifted)+')');
+await partial.click('Синхронизировать сейчас');
+assert(partial.find('Восстановить из облака'));
+assert.deepEqual(partial.local(),shifted);
+assert.deepEqual(await snapshot(),updated);
+partial.ctx.confirm=()=>false;
+await partial.click('Восстановить из облака');
+assert.deepEqual(partial.local(),shifted);
+assert.equal(partial.requests.filter(([url,body])=>url==='/api/sync'&&body).length,0);
+const beforeRollback=new Map(chromeAgain.store);
 // An empty browser cannot overwrite a populated copy through auto-save.
 chromeAgain.evaluate('storage.write({onboardingComplete:true,theme:2,entries:{}})');
 await delay(900);
@@ -365,6 +407,11 @@ await chromeAgain.click('Восстановить эту версию');
 assert.deepEqual(chromeAgain.local(),original);
 const restored=await snapshot();
 assert.notEqual(restored.revision,updated.revision);
+const protectedBrowser=device(nextDiary,beforeRollback,'',cookie,new Map(chromeKeys));
+await until(()=>protectedBrowser.find('Восстановить из облака'));
+assert.deepEqual(protectedBrowser.local(),nextDiary);
+assert.deepEqual(await snapshot(),restored);
+assert(tree(protectedBrowser.screen).some(n=>n.textContent?.includes('можно потерять местные данные')));
 assert(!JSON.stringify(chromeAgain.requests).includes('private-note'));
 await chromeAgain.click(historyButton);
 await choose(chromeAgain);
@@ -436,6 +483,62 @@ await until(()=>observer.badge.dataset.sync==='ok');
 assert.notEqual((await snapshot()).revision,newest.revision);
 assert(!observer.store.has(marker));
 console.log('PASS: offline queue, reload, stale edit, conflict, visibility refresh and transient retry');
+// The Worker commits the PUT but the browser never receives its response.
+const lostAck=restart(observer);
+await until(()=>lostAck.badge.dataset.sync==='ok');
+const send=lostAck.ctx.fetch;
+let puts=0;
+lostAck.ctx.fetch=async(path,options)=>{
+ const response=await send(path,options);
+ if(options.method==='PUT'&&++puts===1){
+  assert(response.ok);
+  throw new TypeError('response lost');
+ }
+ return response;
+};
+lostAck.evaluate('storage.write({...storage.read(),theme:2})');
+await lostAck.click('Синхронизировать сейчас');
+assert.equal(puts,1);
+const committed=await snapshot();
+lostAck.events.online();
+await until(()=>lostAck.badge.dataset.sync==='ok');
+assert.deepEqual(await snapshot(),committed);
+assert.equal(lostAck.local().theme,2);
+assert.equal(puts,1);
+assert(!lostAck.store.has(marker));
+// A transient error on the first GET with a remembered key retries without a page reload.
+const reload=device(lostAck.local(),lostAck.store,"",cookie,new Map(chromeKeys),false,false);
+const readRemote=reload.ctx.fetch;
+let attempts=0;
+reload.ctx.fetch=async(path,options)=>{
+ if(path==='/api/sync'&&options.method==='GET'&&++attempts===1)throw new TypeError('interrupted');
+ return readRemote(path,options);
+};
+await until(()=>attempts>=1);
+await delay(3050);
+await until(()=>reload.badge.dataset.sync==='ok');
+assert.equal(attempts,2);
+assert.deepEqual(reload.local(),lostAck.local());
+assert.deepEqual(await snapshot(),committed);
+// A newer edit made while a successful PUT is in flight must be sent afterwards.
+const whileSaving=restart(reload);
+await until(()=>whileSaving.badge.dataset.sync==='ok');
+const transmit=whileSaving.ctx.fetch;
+let uploads=0;
+whileSaving.ctx.fetch=async(path,options)=>{
+ const response=await transmit(path,options);
+ if(options.method==='PUT'&&++uploads===1){
+  whileSaving.evaluate('storage.write({...storage.read(),theme:4})');
+ }
+ return response;
+};
+whileSaving.evaluate('storage.write({...storage.read(),theme:3})');
+await whileSaving.click('Синхронизировать сейчас');
+await until(()=>uploads===2&&whileSaving.badge.dataset.sync==='ok');
+const verify=restart(lostAck);
+await until(()=>verify.local().theme===4);
+assert.deepEqual(verify.local(),whileSaving.local());
+console.log('PASS: lost acknowledgement, startup retry and edits during save');
 // The device panel loads only on demand and uses real Worker routes.
 await login(id);
 await login(id);
