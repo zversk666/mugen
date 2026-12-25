@@ -9,6 +9,14 @@ const accountMessages=new Map([
  ['#account-state','Ответ не соответствует текущей попытке входа. Повтори вход в одной вкладке.'],
  ['#account-provider','Сервис входа не подтвердил доступ. Проверь настройки приложения у провайдера.'],
  ['#account-code','Сервис входа не вернул корректный код. Начни вход заново.'],
+ ['#account-token-client','Сервис входа отклонил данные приложения. Проверь Client ID и настройки OAuth.'],
+ ['#account-token-grant','Сервис входа отклонил код подтверждения. Начни новый вход в одной вкладке.'],
+ ['#account-token-request','Сервис входа не принял формат запроса токена. Нужна проверка настроек MUGEN.'],
+ ['#account-token-busy','Сервис входа временно недоступен или ограничил запросы. Попробуй позже.'],
+ ['#account-token-timeout','Сервер MUGEN не дождался ответа при обмене кода. Попробуй позже.'],
+ ['#account-token-network','Сервер MUGEN не смог связаться с сервисом входа. Попробуй позже.'],
+ ['#account-token-rejected','Сервис входа отклонил запрос токена без известной причины.'],
+ ['#account-token-format','Сервис входа вернул ответ без корректного токена.'],
  ['#account-token','MUGEN не смог обменять код на токен. Попробуй войти заново.'],
  ['#account-profile','Не удалось получить профиль у сервиса входа. Попробуй позже.'],
  ['#account-identity','Не удалось подтвердить идентификатор профиля. Проверь настройки провайдера.'],
@@ -31,7 +39,7 @@ function mugenCloudAccountPanel(root){
  }
  const panel=mugenNode('section','settings-group cloud-account'),status=mugenNode('p','home-muted','Проверка сервера…');
  status.setAttribute('role','status');
- panel.append(mugenNode('h2','','Аккаунт и синхронизация'),mugenNode('small','home-muted','MUGEN 15.1.1 · Cloudflare'),mugenNode('p','home-muted','Вход по желанию. Дневник хранится на этом устройстве. Вход и выход не переносят и не удаляют записи.'),status);
+ panel.append(mugenNode('h2','','Аккаунт и синхронизация'),mugenNode('small','home-muted','MUGEN 15.1.2 · Cloudflare'),mugenNode('p','home-muted','Вход по желанию. Дневник хранится на этом устройстве. Вход и выход не переносят и не удаляют записи.'),status);
  const actions=mugenNode('div','home-form');
  const retry=mugenButton('Проверить подключение',()=>check());
  const result=accountReturn;

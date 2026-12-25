@@ -75,9 +75,9 @@ function device(initial,existing,hash='',session=cookie){
 const check='Проверить облачную копию',unlock='Разблокировать и включить синхронизацию';
 env.YANDEX_CLIENT_ID='testclient';
 for(const initial of [undefined,original]){
- const failed=device(initial,undefined,'#account-token','');
+ const failed=device(initial,undefined,'#account-token-grant','');
  await delay(20);
- assert(failed.find('MUGEN не смог обменять код на токен. Попробуй войти заново.'));
+ assert(failed.find('Сервис входа отклонил код подтверждения. Начни новый вход в одной вкладке.'));
  assert(failed.find('Войти с Яндекс ID'));
  assert(!failed.find(check));
  assert.equal(failed.ctx.location.hash,'');
