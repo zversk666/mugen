@@ -95,8 +95,34 @@ function mugenProfile(root,id,provider){
  const identity=mugenNode('div','profile-identity'),title=mugenNode('strong','',name||'Мой профиль');
  const sync=mugenNode('span','profile-sync','Синхронизация недоступна');
  sync.setAttribute('role','status');
- identity.append(title,mugenNode('span','home-muted',provider||'Аккаунт MUGEN'),sync);
- card.append(face,identity);
+ const heroes={
+  gojo:'Сатору Годзё',sukuna:'Рёмэн Сукуна',megumi:'Мэгуми Фусигуро',yuta:'Юта Оккоцу',
+  itadori:'Юдзи Итадори',nanami:'Кэнто Нанами',toji:'Тодзи Фусигуро',geto:'Сугуру Гэто'
+ };
+ const favorite=mugenNode('select'),heroField=mugenNode('label','home-field','Любимый герой');
+ favorite.setAttribute('aria-label','Любимый герой');
+ for(const [code,label] of Object.entries({auto:'По аватару или теме',...heroes})){
+  const option=mugenNode('option','',label);option.value=code;favorite.append(option);
+ }
+ favorite.value=Object.hasOwn(heroes,saved.favorite)?saved.favorite:'auto';
+ heroField.append(favorite);
+ const school=mugenNode('div','school-name','✧ Токийская школа магии');
+ const frame=mugenNode('div','school-frame');frame.append(face);
+ const heroName=mugenNode('span','school-favorite');
+ const seal=mugenNode('span','school-seal','∞'),crest=mugenNode('span','school-crest','無 限');
+ for(const decoration of [seal,crest])decoration.setAttribute('aria-hidden','true');
+ let cardChoice=favorite.value,cardAvatar=avatar;
+ function paintCard(){
+  const themeHero=['gojo','sukuna','megumi','yuta','itadori','gojo','yuta'][selected]||'gojo';
+  const hero=Object.hasOwn(heroes,cardChoice)?cardChoice:Object.hasOwn(heroes,cardAvatar)?cardAvatar:themeHero;
+  card.dataset.hero=hero;
+  heroName.textContent=heroes[hero];
+ }
+ card.refreshHero=paintCard;paintCard();
+ identity.append(title,mugenNode('span','school-rank','✧ Особый ранг'),mugenNode('small','school-caption','Любимый герой'),heroName);
+ card.append(seal,school,frame,identity,crest);
+ const account=mugenNode('div','school-account');
+ account.append(mugenNode('span','home-muted',provider||'Аккаунт MUGEN'),sync);
  const edit=mugenNode('div','home-form profile-edit');
  const field=mugenNode('label','home-field','Имя в MUGEN'),input=mugenNode('input');
  input.type='text';input.setAttribute('aria-label','Имя в MUGEN');input.maxLength=32;input.autocomplete='off';input.value=name;input.placeholder='Мой профиль';field.append(input);
@@ -121,12 +147,13 @@ function mugenProfile(root,id,provider){
  const row=mugenNode('div','profile-photo');row.append(preview,upload,file);
  const save=mugenButton('Сохранить профиль',()=>{
   const profile={name:input.value.trim().slice(0,32),avatar};
+  if(Object.hasOwn(heroes,favorite.value))profile.favorite=favorite.value;
   try{
-   if(!profile.name&&avatar==='theme')localStorage.removeItem(key);
+   if(!profile.name&&avatar==='theme'&&!profile.favorite)localStorage.removeItem(key);
    else localStorage.setItem(key,JSON.stringify(profile));
   }catch{message.textContent='Не удалось сохранить профиль. Проверь свободное место.';return}
   title.textContent=profile.name||'Мой профиль';face.dataset.avatar=avatar;face.src=mugenAvatarURL(avatar);
-  input.value=profile.name;message.textContent='Профиль сохранён на этом устройстве.';
+  cardChoice=favorite.value;cardAvatar=avatar;paintCard();input.value=profile.name;message.textContent='Профиль сохранён на этом устройстве.';
  });
  file.onchange=async()=>{
   const photo=file.files?.[0];if(!photo)return;
@@ -138,7 +165,8 @@ function mugenProfile(root,id,provider){
   finally{save.disabled=upload.disabled=false;for(const [,button] of buttons)button.disabled=false}
  };
  input.oninput=()=>{message.textContent=''};
- edit.append(field,choices,row,mugenNode('p','home-muted','Имя и аватар сохраняются только в этом браузере. Чтобы вернуть профиль по умолчанию, очисти имя и выбери «По теме».'),save,message);
+ favorite.onchange=()=>{message.textContent=''};
+ edit.append(field,heroField,choices,row,mugenNode('p','home-muted','Герой задаёт цвет карточки и рамки. Настройки уведомлений сохраняются отдельно. Профиль хранится только в этом браузере.'),save,message);
  const pencil=mugenButton('',()=>{
   edit.hidden=!edit.hidden;
   pencil.setAttribute('aria-expanded',String(!edit.hidden));
@@ -148,7 +176,7 @@ function mugenProfile(root,id,provider){
  pencil.append(settingIcon('Изменить профиль'));
  edit.hidden=true;
  card.append(pencil);
- root.append(card,edit);
+ root.append(card,edit,account);
  return sync;
 }
 function mugenSettings(card){
@@ -433,6 +461,7 @@ function themePanel(card){
    button.setAttribute('aria-pressed',String(i===selected));
    if(dot)dot.dataset.active=String(i===selected);
   }
+  screen.querySelector?.('.profile-card')?.refreshHero?.();
   for(const img of screen.querySelectorAll?.('img[data-avatar="theme"]')||[])img.src=mugenAvatarURL('theme');
  }
  function choose(i){
