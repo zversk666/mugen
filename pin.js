@@ -4,6 +4,12 @@ const mugenPin=(()=>{
  const body=document.body,gate=document.getElementById('pin-gate');
  const node=mugenNode,button=mugenButton;
  let config,locked=false,timer,deadline=0,version=0,settings,busy=false;
+ const passkeys=typeof mugenPasskey==='undefined'?null:mugenPasskey;
+ let pending;
+ function cancelPrompt(){
+  pending?.abort();
+  pending=null;
+ }
  const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
  const random=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
  async function digest(value,salt){
@@ -51,7 +57,7 @@ const mugenPin=(()=>{
   open('unlock');
  }
  function close(){
-  version++;busy=false;
+  version++;cancelPrompt();busy=false;
   if(gate.open)gate.close();
   gate.replaceChildren();
   render();
@@ -65,6 +71,20 @@ const mugenPin=(()=>{
    'PIN закрывает экран MUGEN в этом браузере. Он не шифрует локальные записи и не переносится на другие устройства.'));
   if(config)settings.append(button('Заблокировать сейчас',lock),button('Настроить блокировку',()=>open('edit')),button('Отключить PIN',()=>open('disable')));
   else settings.append(button('Включить PIN',()=>open('setup')));
+  if(!config)return;
+  const panel=node('div','home-form key-settings');
+  settings.append(panel);
+  if(config.passkey){
+   panel.append(node('small','home-muted','Ключ доступа подключён. PIN по-прежнему работает.'),
+    button('Отключить ключ доступа',()=>open('removeKey')));
+  }else if(passkeys){
+   const info=node('small','home-muted','Проверяем поддержку ключей доступа…');
+   panel.append(info);
+   passkeys.available().then(ok=>{
+    info.textContent=ok?'Подтверждение выбирает устройство. На iPhone доступна разблокировка через Face ID.':'В этом браузере системная разблокировка недоступна. Используй PIN.';
+    if(ok)panel.append(button('Face ID или ключ доступа',()=>open('addKey')));
+   });
+  }
  }
  function mount(card){
   settings=node('div','home-form pin-settings');
@@ -81,10 +101,11 @@ const mugenPin=(()=>{
   return input;
  }
  function open(mode){
+  cancelPrompt();
   const generation=++version;
   busy=false;
   const setup=mode==='setup',edit=mode==='edit',reset=mode==='reset';
-  const titles={setup:'Создать PIN',edit:'Настроить блокировку',disable:'Отключить PIN',unlock:'Введи PIN',reset:'Сбросить PIN'};
+  const titles={addKey:'Подключить ключ доступа',removeKey:'Отключить ключ доступа',setup:'Создать PIN',edit:'Настроить блокировку',disable:'Отключить PIN',unlock:'Введи PIN',reset:'Сбросить PIN'};
   const box=node('form','pin-box'),title=node('h2','',titles[mode]);
   const logo=node('img','');logo.src='./icon.svg';logo.alt='';logo.width=58;logo.height=58;
   box.append(logo,node('strong','pin-brand','MUGEN'),title);
@@ -94,7 +115,10 @@ const mugenPin=(()=>{
   instant.type=saved.type='checkbox';
   let recovery='';
   if(reset)box.append(node('p','home-muted','Введи код сброса, сохранённый при включении PIN. Блокировка отключится, записи останутся. Ключ облачной копии здесь не подходит.'));
-  if(!setup)box.append(current);
+  if(mode==='addKey')box.append(node('p','home-muted','Подтверди PIN, затем создай ключ доступа. Система может синхронизировать его через менеджер паролей. Дневник и PIN в ключ не входят.'));
+  if(mode==='removeKey'||(mode==='disable'&&config.passkey))box.append(node('p','home-muted','MUGEN забудет ключ. В менеджере паролей он останется, пока ты не удалишь его там.'));
+  const showKey=mode==='unlock'&&config.passkey&&passkeys?.supported();
+  if(!setup&&!showKey)box.append(current);
   if(setup||edit){
    box.append(node('small','','Используй 4 или 6 цифр. Выбери код, отличный от кода iPhone.'),next,again);
    delay.setAttribute('aria-label','Время бездействия');
@@ -113,8 +137,44 @@ const mugenPin=(()=>{
    }else box.append(node('small','','Оставь оба поля нового PIN пустыми, чтобы поменять только таймер. Прежний код сброса продолжит действовать.'));
   }
   const status=node('div','pin-message');status.setAttribute('role','status');
-  const submit=node('button','home-button',({unlock:'Разблокировать',setup:'Включить PIN',edit:'Сохранить',disable:'Отключить PIN',reset:'Сбросить и открыть'})[mode]);
-  submit.type='submit';box.append(status,submit);
+  const submit=node('button','home-button',({addKey:'Подтвердить PIN',removeKey:'Отключить ключ',unlock:'Разблокировать',setup:'Включить PIN',edit:'Сохранить',disable:'Отключить PIN',reset:'Сбросить и открыть'})[mode]);
+  submit.type='submit';
+  function keyButton(enroll){
+   const action=button(enroll?'Создать ключ доступа':'Face ID или ключ доступа',async()=>{
+    if(busy||generation!==version||document.hidden)return;
+    const controller=new AbortController();
+    pending=controller;
+    busy=submit.disabled=action.disabled=true;
+    status.textContent='Подтверди действие на устройстве.';
+    const active=()=>generation===version && !controller.signal.aborted && !document.hidden && !body.dataset.background;
+    try{
+     // Call the browser directly from a tap to retain Safari user activation.
+     const result=enroll?await passkeys.create(controller.signal):await passkeys.verify(config.passkey,controller.signal);
+     if(!active()||!result)return;
+     if(enroll){
+      if(Date.now()>=deadline){lock();return}
+      save({...config,passkey:result});
+     }else{
+      if(!locked||result!==true)return;
+      save({...config,failures:0,until:0});
+      locked=false;
+     }
+     pending=null;
+     close();arm();
+    }catch{
+     if(active())status.textContent=enroll?'Ключ не подключён. Попробуй снова или оставь PIN.':'Подтверждение не получено. Повтори попытку или введи PIN.';
+    }finally{
+     if(generation===version){pending=null;busy=submit.disabled=action.disabled=false}
+    }
+   });
+   return action;
+  }
+  if(showKey){
+   title.textContent='Разблокируй MUGEN';
+   current.placeholder='PIN';
+   box.append(keyButton(false),node('small','','или введи PIN'),current);
+  }
+  box.append(status,submit);
   if(locked)box.append(button(reset?'Вернуться к PIN':'Не помню PIN',()=>open(reset?'unlock':'reset')));
   else box.append(button('Отмена',close));
   box.onsubmit=async event=>{
@@ -145,12 +205,22 @@ const mugenPin=(()=>{
       return;
      }
     }
-    if(setup||edit){
+    if(mode==='addKey'){
+     save({...config,failures:0,until:0});
+     box.onsubmit=e=>e.preventDefault();
+     box.replaceChildren(logo,title,node('p','home-muted','Для разблокировки MUGEN используй системный ключ. PIN останется запасным способом.'),status,keyButton(true),button('Отмена',close));
+     status.textContent='';
+     return;
+    }
+    if(mode==='removeKey'){
+     const {passkey,...rest}=config;
+     save({...rest,failures:0,until:0});
+    }else if(setup||edit){
      const salt=setup?random():config.salt;
      const pin=newPin?await digest(newPin,salt+'/pin'):config.pin;
      const resetHash=setup?await digest(recovery.replaceAll('-',''),salt+'/reset'):config.reset;
      if(generation!==version)return;
-     save({salt,pin,reset:resetHash,minutes:Number(delay.value),immediate:instant.checked,failures:0,until:0});
+     save({...config,salt,pin,reset:resetHash,minutes:Number(delay.value),immediate:instant.checked,failures:0,until:0});
     }else if(mode==='unlock')save({...config,failures:0,until:0});
     else save(null);
     locked=false;close();arm();
@@ -165,7 +235,7 @@ const mugenPin=(()=>{
   if(!config&&!gate.open)return;
   body.dataset.background='on';
   conceal();
-  if(config&&(locked||config.immediate||Date.now()>=deadline))lock();
+  if(config&&(pending||locked||config.immediate||Date.now()>=deadline))lock();
 
  }
  function resume(){
@@ -182,7 +252,7 @@ const mugenPin=(()=>{
   }catch{unavailable()}
  }
  function unavailable(){
-  locked=true;version++;clearTimeout(timer);conceal();
+  locked=true;version++;cancelPrompt();clearTimeout(timer);conceal();
   gate.replaceChildren(node('p','','Не удалось прочитать настройки блокировки. Проверь доступ к хранилищу браузера.'),button('Повторить',()=>location.reload()));
   if(!gate.open)gate.showModal();
  }

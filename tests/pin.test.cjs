@@ -10,13 +10,13 @@ class Element{
  showModal(){this.open=true}
  close(){this.open=false}
 }
-function device(){
+function device(mugenPasskey){
  const events={},body=new Element('body'),gate=new Element('dialog'),root=new Element('section');
  body.dataset.curtain='on';
  const addEventListener=(name,handler)=>events[name]=handler;
  const document={body,hidden:false,getElementById:()=>gate,createElement:t=>new Element(t),addEventListener};
  let timer;
- const ctx=vm.createContext({document,window:{addEventListener},crypto,TextEncoder,root,Date:{now:()=>now},
+ const ctx=vm.createContext({mugenPasskey,AbortController,document,window:{addEventListener},crypto,TextEncoder,root,Date:{now:()=>now},
   setTimeout:(fn,time)=>{timer={fn,time}},clearTimeout:()=>timer=null,
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
  vm.runInContext(src('home.js'),ctx);
@@ -75,6 +75,35 @@ function device(){
  c.enter('Код сброса','bogus');await c.submit();assert(c.gate.open);
  c.enter('Код сброса',reset);await c.submit();
  assert(!c.gate.open&&!storage.has(key));assert.equal(storage.get('mugen:v1'),'private diary');
+ storage.set(key,before);
+ let release,check;
+ const api={available:async()=>true,supported:()=>true,create:async()=>({id:'local'}),verify:()=>check()};
+ const d=device(api),action='Face ID или ключ доступа';
+ d.enter('Текущий PIN','1234');await d.submit();await new Promise(setImmediate);
+ d.click(action);d.enter('Текущий PIN','9876');await d.submit();
+ assert(!d.find('Создать ключ доступа'));
+ d.enter('Текущий PIN','1234');await d.submit();
+ await d.click('Создать ключ доступа');
+ assert.equal(JSON.parse(storage.get(key)).passkey.id,'local');
+ assert.equal(d.timer().time,60000);
+ const e=device(api);
+ check=async()=>{throw Error('Cancelled')};
+ await e.click(action);assert(e.gate.open);
+ e.enter('PIN','1234');await e.submit();assert(!e.gate.open);
+ e.click('Заблокировать сейчас');
+ check=()=>new Promise(r=>release=r);
+ const attempt=e.click(action);
+ e.background(true);e.background(false);release(true);await attempt;
+ assert(e.gate.open);
+ check=async()=>true;
+ await e.click(action);assert(!e.gate.open&&!e.body.dataset.curtain);
+ assert.equal(e.timer().time,60000);
+ const fallback=device();
+ assert(!fallback.find(action));
+ fallback.enter('Текущий PIN','1234');await fallback.submit();
+ fallback.click('Отключить ключ доступа');fallback.enter('Текущий PIN','1234');await fallback.submit();
+ assert(!JSON.parse(storage.get(key)).passkey);
+ assert.equal(storage.get('mugen:v1'),'private diary');
  storage.set(key,'broken');assert(device().body.dataset.curtain);
  console.log('PASS: offline PIN, reload, cooldown, timer, hiding, cross-tab, code reset and diary isolation');
 })().catch(err=>{console.error(err);process.exit(1)});
