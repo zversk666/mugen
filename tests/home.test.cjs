@@ -60,7 +60,7 @@ let signed=false,ready=false;
 ctx.fetch=async(url,options)=>{
  assert.equal(options.body,undefined);
  if(url==='/api/logout'){assert.equal(options.method,'POST');signed=false}
- return {ok:true,json:async()=>({authenticated:signed,syncAvailable:ready,account:signed?{id:'sample',providers:['google']}:undefined,availableProviders:['yandex','google','vk']})}
+ return {ok:true,json:async()=>({authenticated:signed,syncAvailable:ready,account:signed?{id:'sample',providers:['google']}:undefined,availableProviders:['yandex','google','vk','telegram']})}
 };
 vm.runInContext('show(4)',ctx);
 await new Promise(r=>setImmediate(r));
@@ -70,6 +70,8 @@ assert(tree(screen).some(n=>n.action==='/api/auth/google/start'&&n.method==='pos
 assert(tree(screen).some(n=>n.textContent==='Войти с Google'));
 assert(tree(screen).some(n=>n.action==='/api/auth/vk/start'&&n.method==='post'));
 assert(tree(screen).some(n=>n.textContent==='Войти с VK ID'));
+assert(tree(screen).some(n=>n.action==='/api/auth/telegram/start'&&n.method==='post'));
+assert(tree(screen).some(n=>n.textContent==='Войти через Telegram'));
 signed=true;
 await click('Проверить подключение');
 assert(tree(screen).some(n=>n.textContent.startsWith('Вход выполнен через Google.')));

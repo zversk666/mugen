@@ -267,3 +267,8 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
  background:#0068db;color:white;border:1px solid #ffffff24;
  font-weight:600;min-height:48px;white-space:normal;
 }
+
+.cloud-account .home-button.telegram-signin{
+ background:linear-gradient(115deg,#06658d,#126394);color:#fff;
+ border:1px solid #78d5ff70;font-weight:600;min-height:48px;white-space:normal;
+}
