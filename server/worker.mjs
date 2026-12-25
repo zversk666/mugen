@@ -69,7 +69,7 @@ async function api(request, env, url) {
     await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
-    return json({ok: true, stage: '16.1', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
+    return json({ok: true, stage: '16.2', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
   }
   if (url.pathname === '/api/session') {
     if (request.method !== 'GET') return methodError('GET');

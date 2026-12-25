@@ -90,6 +90,10 @@ function device(initial,existing,hash='',session=cookie,keys,offline=false){
  const input=value=>{tree(screen).find(n=>n.attrs?.['aria-label']==='Ключ восстановления'||n.attrs?.['aria-label']==='Вставь сохранённый ключ').value=value};
  return {badge,click,find,input,screen,store,events,ctx,requests,evaluate,local:()=>JSON.parse(localStorage.getItem('mugen:v1'))};
 }
+async function until(test){
+ for(let i=0;i<150;i++){if(test())return;await delay(15)}
+ assert.fail('Timed out waiting for '+test);
+}
 const check='Проверить облачную копию',unlock='Разблокировать и включить синхронизацию';
 env.YANDEX_CLIENT_ID='testclient';
 for(const initial of [undefined,original]){
@@ -271,6 +275,7 @@ assert.equal((await api('DELETE',{Origin:origin,'X-Mugen-Base':first.revision}))
 await a.click(check);a.input(key);await a.click(unlock);
 assert(a.find('Заменить облачную копию местной'));
 await a.click('Восстановить из облака');
+await until(()=>a.find('Выключить синхронизацию'));
 assert.equal(a.local().theme,3);
 await a.click('Выключить синхронизацию');
 a.evaluate('storage.write({...storage.read(),theme:5})');
@@ -366,6 +371,71 @@ await choose(chromeAgain);
 await chromeAgain.click('Восстановить эту версию');
 assert.deepEqual(chromeAgain.local(),nextDiary);
 console.log('PASS: trusted refresh, conflict detection, empty diary protection, preview, recovery and undo');
+// The same trusted browser can resume an observed edit, even after a restart.
+const marker='mugen:outbox:v1';
+const restart=d=>device(d.local(),d.store,'',cookie,new Map(chromeKeys));
+const savedBeforeOffline=await snapshot();
+chromeAgain.ctx.navigator.onLine=false;
+chromeAgain.events.offline();
+chromeAgain.evaluate('storage.write({...storage.read(),theme:2});storage.write({...storage.read(),theme:3})');
+await until(()=>chromeAgain.store.has(marker));
+assert(chromeAgain.badge.textContent.includes('Офлайн'));
+assert(!chromeAgain.store.get(marker).includes('private'));
+assert.deepEqual(await snapshot(),savedBeforeOffline);
+const stale=restart({...chromeAgain,local:()=>({...nextDiary,theme:4})});
+await until(()=>stale.find('Восстановить из облака'));
+assert.deepEqual(await snapshot(),savedBeforeOffline);
+const emptyQueue=restart({...chromeAgain,local:()=>nextDiary});
+await until(()=>emptyQueue.badge.dataset.sync==='ok');
+emptyQueue.ctx.navigator.onLine=false;
+emptyQueue.events.offline();
+emptyQueue.evaluate('storage.write({onboardingComplete:true,theme:1,entries:{}})');
+await until(()=>emptyQueue.store.has(marker));
+const emptyReload=restart(emptyQueue);
+await until(()=>emptyReload.find('Восстановить из облака'));
+assert.deepEqual(await snapshot(),savedBeforeOffline);
+await emptyQueue.click(forget);
+assert(!emptyQueue.store.has(marker));
+const resumed=restart(chromeAgain);
+await until(()=>resumed.badge.dataset.sync==='ok');
+assert.equal(resumed.local().theme,3);
+assert(!resumed.store.has(marker));
+assert.equal(resumed.requests.filter(([url,body])=>url==='/api/sync'&&body).length,1);
+const observer=device(nextDiary,chromeAgain.store,'',cookie,new Map(chromeKeys));
+await until(()=>observer.local().theme===3);
+assert.deepEqual(observer.local().entries,nextDiary.entries);
+// If the cloud has advanced since queuing, preserve both copies.
+const staleBase=restart({...chromeAgain,local:()=>({...nextDiary,theme:3})});
+await until(()=>staleBase.badge.dataset.sync==='ok');
+resumed.ctx.navigator.onLine=false;
+resumed.events.offline();
+resumed.evaluate('storage.write({...storage.read(),theme:4})');
+await until(()=>resumed.store.has(marker));
+staleBase.evaluate('storage.write({...storage.read(),theme:5})');
+await until(()=>staleBase.requests.some(([url,body])=>url==='/api/sync'&&body));
+await until(()=>staleBase.badge.dataset.sync==='ok');
+const newest=await snapshot();
+const conflicted=restart(resumed);
+await until(()=>conflicted.find('Восстановить из облака'));
+assert.equal(conflicted.local().theme,4);
+assert.deepEqual(await snapshot(),newest);
+assert(!conflicted.store.has(marker));
+observer.events.visibilitychange();
+await until(()=>observer.local().theme===5);
+// Transient network errors retry without a new online event.
+const normalFetch=observer.ctx.fetch;
+let failedOnce=false;
+observer.ctx.fetch=async(path,options)=>{
+ if(options.method==='PUT'&&!failedOnce){failedOnce=true;throw new TypeError('network')}
+ return normalFetch(path,options);
+};
+observer.evaluate('storage.write({...storage.read(),theme:6})');
+await until(()=>failedOnce);
+await delay(3000);
+await until(()=>observer.badge.dataset.sync==='ok');
+assert.notEqual((await snapshot()).revision,newest.revision);
+assert(!observer.store.has(marker));
+console.log('PASS: offline queue, reload, stale edit, conflict, visibility refresh and transient retry');
 // The device panel loads only on demand and uses real Worker routes.
 await login(id);
 await login(id);
