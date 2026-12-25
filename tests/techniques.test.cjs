@@ -30,8 +30,8 @@ function boot(blocked=false){
  return {ctx,document,screen,panel,ring,timers,appearance};
 }
 const {ctx,document:doc,screen,panel,ring,timers,appearance}=boot();
-assert(panel().includes('Открыто 0 из 8'));
-assert.equal(panel().filter(s=>s==='?').length,8);
+assert(panel().includes('Открыто 0 из 9'));
+assert.equal(panel().filter(s=>s==='?').length,9);
 assert(!panel().includes('Пурпурный'));
 const down=r=>r.handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
 const gojo=ring('infinity');
@@ -43,7 +43,7 @@ const slot=new Element();ctx.mugenResonance(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
-assert(panel().includes('Открыто 1 из 8'));
+assert(panel().includes('Открыто 1 из 9'));
 const reload=boot();
 assert(reload.panel().includes('Пурпурный'));
 reload.ring('infinity').mugenEffect({preventDefault(){}});
@@ -53,11 +53,11 @@ for(const id of ['shrine','shadows','resonance','flash','love']){
 }
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
-assert(boot().panel().includes('Открыто 6 из 8'));
+assert(boot().panel().includes('Открыто 6 из 9'));
 assert.equal(ring('neutral').handlers.pointerdown,undefined);
 const temp=boot(true);
 temp.ring('love').mugenEffect({preventDefault(){}});
-assert(temp.panel().includes('Открыто 1 из 8'));
+assert(temp.panel().includes('Открыто 1 из 9'));
 assert(temp.panel().some(s=>s?.includes('до перезагрузки')));
 console.log('PASS: techniques, cancellation, energy saver, neutral theme, persistence, deduplication and fallback');
 
@@ -109,7 +109,7 @@ console.log('PASS: techniques, cancellation, energy saver, neutral theme, persis
  now+=200;frame(now);assert(canvas.isConnected);
  now+=250;frame(now);assert(!canvas.isConnected);assert.equal(frame,null);
  assert.equal(saved.size,7);
- assert(boot().panel().includes('Открыто 7 из 8'));
+ assert(boot().panel().includes('Открыто 7 из 9'));
  assert(boot().panel().includes('Пурпурный'));
  assert(boot().panel().includes('Бесконечность'));
  event('pointerdown');event('pointermove',240);event('pointercancel');
@@ -161,7 +161,7 @@ console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and 
  const layer=slot.children[0];
  assert(Math.abs(parseFloat(layer.style.width)-220)<.01);
  assert(Math.abs(parseFloat(layer.style.top)-(250-1200*220/729)*.46)<.01);
- assert(panel().includes('Открыто 8 из 8'));
+ assert(panel().includes('Открыто 8 из 9'));
  assert(boot().panel().includes('Шесть глаз'));
  tap();tap();assert.equal(slot.children.length,1);
  timers.get(3000)();
@@ -179,3 +179,50 @@ console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and 
  assert.equal(saved.size,8);
 }
 console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup, calendar and persistence');
+
+{
+ const {ctx,document:doc,timers,panel,appearance}=boot();
+ const logo=new Element(),body=new Element(),events={},win={};
+ logo.tagName='IMG';
+ doc.body=body;
+ doc.addEventListener=(name,fn)=>events[name]=fn;
+ ctx.window.addEventListener=(name,fn)=>win[name]=fn;
+ doc.querySelector=()=>body.children.find(el=>el.open);
+ let image;
+ doc.createElement=tag=>{
+  const el=new Element();
+  if(tag==='img')image=el;
+  el.remove=()=>{el.isConnected=false};
+  el.close=()=>{el.open=false};
+  el.showModal=()=>{el.open=true};
+  return el;
+ };
+ ctx.mugenUnlimitedVoid(logo);
+ const hold=()=>{down(logo);assert(!timers.has(1000));timers.get(2000)()};
+ down(logo);logo.handlers.pointerup();assert(!timers.has(2000));
+ down(logo);logo.handlers.pointermove({clientX:5,clientY:45});assert(!timers.has(2000));
+ down(logo);doc.hidden=true;events.visibilitychange();assert(!timers.has(2000));doc.hidden=false;
+ doc.documentElement.dataset.infinityPower='save';down(logo);assert(!timers.has(2000));
+ doc.documentElement.dataset.infinityPower='normal';
+ appearance.easter=false;down(logo);assert(!timers.has(2000));appearance.easter=true;
+ doc.body.dataset.curtain='on';hold();assert(!image);delete doc.body.dataset.curtain;
+ hold();assert.equal(image.src,'./assets/unlimited-void.webp');
+ image.onerror();assert.equal(saved.size,8);assert.equal(body.children.length,0);
+ hold();image.onload();
+ const scene=body.children.at(-1);
+ assert(scene.open);
+ assert(panel().includes('Открыто 9 из 9'));
+ assert(boot().panel().includes('Необъятная пустота'));
+ scene.handlers.click({detail:1});assert(scene.open);
+ scene.handlers.pointerdown();scene.handlers.click({detail:1});
+ assert(!scene.open&&!timers.has(4000));
+ hold();image.onload();timers.get(4000)();
+ assert(!body.children.at(-1).open);
+ hold();image.onload();win.pagehide();assert(!body.children.at(-1).open);
+ hold();const delayed=image;win.pagehide();delayed.onload();assert.equal(body.children.length,3);
+ logo.handlers.keydown({key:'Enter',preventDefault(){}});
+ image.onload();body.children.at(-1).handlers.cancel({preventDefault(){}});
+ assert(!body.children.at(-1).open);
+ assert.equal(saved.size,9);
+}
+console.log('PASS: logo hold, load failure, lock, dismissal, timeout, hidden page and ninth discovery');

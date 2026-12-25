@@ -422,6 +422,7 @@ const mugenTechniques=[
  {id:'infinity',name:'Пурпурный',who:'Годзё',description:'Синий и красный сходятся в одну точку, и по кольцу расходится фиолетовая волна.'},
  {id:'barrier',name:'Бесконечность',who:'Годзё',description:'Проведи пальцем вбок по иллюстрации на главной. Потоки света замедлятся у границы барьера и обогнут палец.'},
  {id:'six-eyes',name:'Шесть глаз',who:'Годзё',description:'Дважды коснись стандартного портрета Годзё на главной или в календаре. В глазах вспыхивает голубой свет.'},
+ {id:'void',name:'Необъятная пустота',who:'Годзё',description:'Удерживай логотип MUGEN две секунды. Коснись экрана, чтобы вернуться раньше.'},
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
  {id:'resonance',name:'Резонанс',who:'Нобара',description:'Удар молотка по гвоздям вызывает волну проклятой энергии.'},
@@ -434,13 +435,13 @@ function mugenDiscovered(id){
  if(temporaryTechniques.has(id))return true;
  try{return localStorage.getItem(techniquePrefix+id)==='1'}catch{return false}
 }
-function mugenDiscover(technique){
+function mugenDiscover(technique,host=screen){
  if(!technique||mugenDiscovered(technique.id))return;
  try{localStorage.setItem(techniquePrefix+technique.id,'1')}
  catch{temporaryTechniques.add(technique.id)}
  const notice=mugenNode('div','technique-toast','Открыта техника «'+technique.name+'»');
  notice.setAttribute('role','status');
- screen.append(notice);
+ host.append(notice);
  setTimeout(()=>notice.remove(),2800);
 }
 function mugenTechniquePanel(section){
@@ -454,6 +455,7 @@ function mugenTechniquePanel(section){
   section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
   if(!mugenDiscovered('six-eyes'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Годзё на главной или в календаре. На главной также работает Shift + ↑.'));
+  if(!mugenDiscovered('void'))section.append(mugenNode('p','home-muted','Удерживай знак бесконечности вверху экрана две секунды. Подойдёт любая тема.'));
   section.append(mugenNode('p','technique-paused','Пасхалки приостановлены. Проверь энергосбережение, свечение, анимации и переключатель «Пасхалки» в оформлении.'));
   section.append(mugenNode('p','technique-reduced','На устройстве включено уменьшение движения. Пасхалки приостановлены.'));
  }
@@ -478,7 +480,7 @@ function mugenEffectsAllowed(a=storage.read()?.appearance||{}){
   document.documentElement.dataset.infinityPower!=='save'&&a.easter!==false&&
   a.motion!=='off'&&a.glow!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
-function mugenHold(target,play){
+function mugenHold(target,play,duration=1000){
  let timer=null,origin=null,triggered=false;
  function cancel(){clearTimeout(timer);timer=null;origin=null}
  target.addEventListener('pointerdown',e=>{
@@ -488,7 +490,7 @@ function mugenHold(target,play){
   timer=setTimeout(()=>{
    cancel();
    if(target.isConnected&&!document.hidden&&mugenEffectsAllowed()){triggered=true;play()}
-  },1000);
+  },duration);
  });
  target.addEventListener('pointermove',e=>{
   if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel();
@@ -496,6 +498,61 @@ function mugenHold(target,play){
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])target.addEventListener(name,cancel);
  target.addEventListener('contextmenu',e=>{if(mugenEffectsAllowed())e.preventDefault()});
  target.addEventListener('click',e=>{if(triggered&&e.detail!==0)e.preventDefault();triggered=false});
+ return cancel;
+}
+function mugenUnlimitedVoid(logo){
+ if(!logo||logo.tagName!=='IMG')return;
+ logo.draggable=false;
+ logo.tabIndex=0;
+ logo.setAttribute('role','button');
+ logo.setAttribute('aria-label','MUGEN. Удерживай логотип две секунды для открытия техники');
+ let current=null,timeout=null;
+ function allowed(){
+  return !document.hidden&&!document.body.dataset.curtain&&!document.querySelector('dialog[open]')&&
+   logo.isConnected&&mugenEffectsAllowed();
+ }
+ function finish(){
+  clearTimeout(timeout);
+  const scene=current;
+  current=null;
+  if(!scene)return;
+  if(scene.open)scene.close();
+  scene.remove();
+ }
+ function play(){
+  if(current||!allowed())return;
+  const scene=mugenNode('dialog','void-scene');
+  current=scene;
+  scene.setAttribute('aria-label','Необъятная пустота. Коснись экрана, чтобы закрыть');
+  const art=mugenNode('img','void-art');
+  art.alt='';art.draggable=false;
+  scene.append(art);
+  // Only a new tap can dismiss the scene, not the release of the original hold.
+  let touched=false;
+  scene.addEventListener('pointerdown',()=>{touched=true});
+  scene.addEventListener('click',e=>{if(touched||e.detail===0)finish()});
+  scene.addEventListener('cancel',e=>{e.preventDefault();finish()});
+  art.onerror=()=>{if(current===scene)finish()};
+  art.onload=()=>{
+   if(current!==scene)return;
+   if(!allowed())return finish();
+   clearTimeout(timeout);
+   document.body.append(scene);
+   scene.showModal();
+   timeout=setTimeout(finish,4000);
+   mugenDiscover(mugenTechniques.find(item=>item.id==='void'),scene);
+  };
+  timeout=setTimeout(finish,5000);
+  art.src='./assets/unlimited-void.webp';
+ }
+ const cancel=mugenHold(logo,play,2000);
+ logo.addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();play()}
+ });
+ logo.addEventListener('click',e=>{if(e.detail===0)play()});
+ const reset=()=>{cancel();finish()};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
+ window.addEventListener('pagehide',reset);
 }
 function mugenCycleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;

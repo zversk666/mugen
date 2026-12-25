@@ -1377,3 +1377,42 @@ summary.technique-label :is(strong,.technique-seal){color:var(--accent);border-c
  [data-six-eyes=active] .day-art-image{animation:none}
  .six-eyes-light{display:none}
 }
+
+/* MUGEN 19.3 · Необъятная пустота */
+header>img[role=button]{
+ cursor:pointer;touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;
+ -webkit-user-select:none;user-select:none;-webkit-user-drag:none
+}
+header>img[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+body:has(.void-scene[open]){overflow:hidden}
+.void-scene{
+ position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;
+ height:100dvh;max-width:none;max-height:none;overflow:hidden;
+ background:radial-gradient(ellipse at 50% 37%,#1048a0,#04163a 54%,#010615 85%);
+ color:white;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+.void-scene::backdrop{background:transparent}
+.void-scene[open]{animation:void-reveal 4s ease-in-out both}
+.void-art{
+ width:100%;height:100%;display:block;object-fit:contain;pointer-events:none;
+ padding-top:max(0px,calc(env(safe-area-inset-top) - 2dvh))
+}
+.void-scene .technique-toast{
+ bottom:calc(18px + env(safe-area-inset-bottom));background:#020a20cc;
+ border-color:#81eaff66;animation:void-notice 2.8s ease both
+}
+@keyframes void-reveal{0%,100%{opacity:0}12%,84%{opacity:1}}
+@keyframes void-notice{0%,25%,100%{opacity:0}40%,84%{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-easter=true][data-infinity-power=normal]:not([data-motion=off],[data-glow=off]) header>img[role=button]:active{
+  animation:void-charge 2s ease-in both
+ }
+ :root:not([data-motion=low]) .void-scene[open]::after{
+  content:'';pointer-events:none;position:absolute;inset:0;
+  background:repeating-conic-gradient(from 13deg at 50% 37%,transparent 0deg 8deg,#76dcff77 8.15deg,transparent 8.3deg 17deg);
+  mask-image:radial-gradient(ellipse at 50% 37%,transparent 26%,black 58%,transparent 88%);
+  transform-origin:50% 37%;animation:void-rays 4s ease-out both
+ }
+}
+@keyframes void-rays{from{opacity:0;transform:scale(.7)}25%{opacity:.72}to{opacity:0;transform:scale(1.55)}}
+@keyframes void-charge{0%,12%{box-shadow:none}100%{box-shadow:0 0 15px 3px #52ceff,0 0 34px 10px #2654fd88;border-radius:50%}}

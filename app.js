@@ -411,6 +411,7 @@ function apply(){
  mugenApplyAppearance();
 }
 apply();
+mugenUnlimitedVoid(document.querySelector('header > img'));
 function themePanel(card){
  const gallery=mugenNode('div','theme-gallery'),dots=mugenNode('div','theme-dots');
  gallery.setAttribute('role','group');
