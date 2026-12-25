@@ -292,6 +292,7 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  for(const name of ['Зловещее святилище','Десять теней','Резонанс','Чёрная вспышка','Нейтральная','Истинная взаимная любовь']){
   tile(name).onclick();assert.equal(root.dataset.infinity,'off');
   assert.equal(root.dataset.shrine,name==='Зловещее святилище'?'on':'off');
+  assert.equal(root.dataset.shadows,name==='Десять теней'?'on':'off');
  }
  tile('Бесконечность').onclick();
  assert.equal(root.dataset.infinity,'on');
@@ -362,7 +363,7 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
  ctx.setTimeout=(fn,ms)=>{if(ms===1000)pending=fn};
  ctx.clearTimeout=()=>{pending=null};
  store={...before,theme:1,appearance:{easter:true}};
- root.dataset.shrine='on';
+ vm.runInContext('selected=1;apply()',ctx);
  root.dataset.infinityPower='normal';
  ctx.testRing=ring;
  vm.runInContext('mugenCycleRing(testRing)',ctx);
@@ -372,5 +373,17 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
  root.dataset.infinityPower='normal';store.appearance.easter=false;down();assert.equal(pending,null);
  store.appearance.easter=true;down();pending();
  assert.equal(ring.children[0].className,'shrine-domain');
+ store.theme=2;vm.runInContext('selected=2;apply()',ctx);
+ const garden=new Node('span');garden.addEventListener=ring.addEventListener;
+ ctx.testRing=garden;vm.runInContext('mugenCycleRing(testRing)',ctx);
+ down();handlers.pointerup();assert.equal(pending,null);
+ for(const field of ['motion','glow']){
+  store.appearance[field]='off';down();assert.equal(pending,null);delete store.appearance[field];
+ }
+ root.dataset.infinityPower='save';down();assert.equal(pending,null);
+ root.dataset.infinityPower='normal';ctx.window.matchMedia=()=>({matches:true});
+ down();assert.equal(pending,null);ctx.window.matchMedia=()=>({matches:false});
+ down();pending();assert.equal(garden.children[0].className,'shadow-garden');
+ delete ctx.window;delete ctx.testRing;delete ctx.setTimeout;delete ctx.clearTimeout;
  store=before;
 }

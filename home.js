@@ -421,17 +421,18 @@ function mugenCycleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
  const root=document.documentElement;
  const shrine=root.dataset.shrine==='on';
+ const shadows=root.dataset.shadows==='on';
  let timer=null,origin=null,active=false;
- const allowed=()=>{const a=storage.read()?.appearance||{};return (!shrine||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+ const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
  const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
  function play(){
   cancel();
   if(active||!ring.isConnected||!allowed())return;
   active=true;
-  const effect=mugenNode('span',shrine?'shrine-domain':'hollow-purple');
+  const effect=mugenNode('span',shadows?'shadow-garden':shrine?'shrine-domain':'hollow-purple');
   effect.setAttribute('aria-hidden','true');
   effect.dataset.level=storage.read()?.appearance?.motion||'normal';
-  if(!shrine){
+  if(!shrine&&!shadows){
    for(const cls of ['purple-blue','purple-red','purple-core','purple-wave'])effect.append(mugenNode('span',cls));
   }
   ring.append(effect);
@@ -442,7 +443,7 @@ function mugenCycleRing(ring){
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
  ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
  ring.addEventListener('click',e=>{if(active)e.preventDefault()});
- ring.title=shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
+ ring.title=shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
  ring.mugenEffect=e=>{if(allowed()){e.preventDefault();play()}};
 }
 function mugenHomeFace(item){
