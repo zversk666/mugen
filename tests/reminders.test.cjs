@@ -56,6 +56,19 @@ for(const [day,msg] of Object.entries(messages)){
  }
 }
 assert(heroes.size>=6);
+const symbols=new Set();
+for(const [id,[name]] of Object.entries(voices)){
+ const fixed=plan({...hybrid,favorite:id});
+ const rows=Object.values(fixed.display.messages);
+ assert(rows.every(v=>v.name===name&&v.symbol));
+ assert.equal(new Set(rows.slice(0,8).map(v=>v.line)).size,8);
+ assert(fixed.display.fallback.every(v=>v.name===name&&v.symbol===rows[0].symbol));
+ symbols.add(rows[0].symbol);
+ assert.deepEqual(fixed.schedule,plan(hybrid).schedule);
+ assert.deepEqual(plan({...hybrid,private:true,favorite:id}).display.messages,fixed.display.messages);
+}
+assert.equal(symbols.size,8);
+assert.deepEqual(plan({...hybrid,favorite:'constructor'}),plan(hybrid));
 const privateHybrid={...hybrid,private:true};
 const privateDisplay=plan(privateHybrid).display;
 assert.deepEqual(privateDisplay,JSON.parse(JSON.stringify(ctx.mugenReminderPlan({},privateHybrid,new Date('2026-12-25T05:30')).display)));
@@ -92,17 +105,23 @@ async function event(name){
  assert.equal(notify.icon,'./gojo-192.png');
  const toggle=find('Гибридный режим · Реплики персонажей');
  const checkbox=tree(root).find(item=>item.children?.includes(toggle)).children[0];
+ const sender=find('Кто присылает уведомления'),favorite=sender.children[0];
+ assert(sender.hidden);assert.equal(favorite.value,'auto');
  checkbox.checked=true;checkbox.onchange();
+ assert(!sender.hidden);assert.equal(favorite.children.length,9);
+ favorite.value='gojo';favorite.onchange();
+ assert(find('MUGEN · ∞ Сатору Годзё'));
  assert(tree(root).some(n=>n.textContent?.startsWith('MUGEN · ')));
  await find('Сохранить уведомления').onclick();
  assert.deepEqual(Object.keys(JSON.parse(posted.at(-1).body)).sort(),['daily','endpoint','times']);
+ assert.equal(JSON.parse(local.get('mugen:reminders:v1')).prefs.favorite,'gojo');
  const today=ctx.mugenDay();
  const voice=cache.messages[today];
  assert(voice);
- await event('push');assert.equal(notify.name,'MUGEN · '+voice.name);assert.equal(notify.body,voice.line);
+ await event('push');assert.equal(notify.name,'MUGEN · ∞ Сатору Годзё');assert.equal(notify.body,voice.line);
  delete cache.messages[today];
- await event('push');assert.equal(notify.name,'MUGEN · Юдзи Итадори');
- assert(voices.itadori.includes(notify.body));
+ await event('push');assert.equal(notify.name,'MUGEN · ∞ Сатору Годзё');
+ assert(voices.gojo.includes(notify.body));
  cache.messages[today]=voice;
  const current=new Date();
  cache.time=String(current.getHours()).padStart(2,'0')+':'+String(current.getMinutes()).padStart(2,'0');
@@ -135,6 +154,8 @@ async function event(name){
   assert.equal(attempts,1);
   assert(tree(root).some(n=>n.textContent?.includes(message)),message);
  }
+ const again=new Item('div');api.mount(again);
+ assert.equal(tree(again).find(n=>n.textContent==='Кто присылает уведомления').children[0].value,'gojo');
  ctx.fetch=normal;
  await find('Отключить уведомления').onclick();assert(!sub);assert.equal(local.size,0);
  assert(posted.some(p=>p.method==='DELETE'));
