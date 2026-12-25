@@ -80,9 +80,11 @@ async function deliver(env,endpoint){
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),10000);
  try{
-  const res=await fetch(endpoint,{method:'POST',redirect:'error',signal:controller.signal,
+  // Match OAuth on Workers. Inspect redirects without forwarding the VAPID header.
+  const res=await fetch(endpoint,{method:'POST',redirect:'manual',signal:controller.signal,
    headers:{Authorization:authorizationHeader,TTL:'1800',Urgency:'normal'},body:new Uint8Array(0)});
   if(res.ok)return {status:res.status};
+  if(res.status>=300&&res.status<400)return {status:res.status};
   // Only return documented reason codes, never vendor response text or device identifiers.
   const reason=await res.json().then(data=>data?.reason).catch(()=>null);
   return {status:res.status,reason:appleReasons.has(reason)?reason:undefined};
