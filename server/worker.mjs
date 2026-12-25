@@ -1,3 +1,4 @@
+import {sync,syncAvailable} from './sync.mjs';
 import google from './google.mjs';
 import yandex from './yandex.mjs';
 import { lookupSession, revokeSession, clearSessionCookie, readSessionCookie } from './accounts.mjs';
@@ -36,19 +37,20 @@ async function api(request, env, url) {
     if (origin !== url.origin) return json({error:'origin_required'},403);
     return adapter.begin(env);
   }
+  if (url.pathname === '/api/sync') return sync(request,env,url,json);
   if (url.pathname === '/api/health') {
     if (request.method !== 'GET') return methodError('GET');
     // Verify that all required tables exist; no user records are returned.
     await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
-    return json({ok: true, stage: '14.3', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: false});
+    return json({ok: true, stage: '15.1', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
   }
   if (url.pathname === '/api/session') {
     if (request.method !== 'GET') return methodError('GET');
     const account = await lookupSession(env.DB, request);
     return account
-      ? json({...localMode, authenticated: true, account})
+      ? json({...localMode, authenticated: true, account, syncAvailable:await syncAvailable(env,url)})
       : json(localMode, 200, readSessionCookie(request) ? {'Set-Cookie': clearSessionCookie()} : {});
   }
   if (url.pathname === '/api/logout') {
