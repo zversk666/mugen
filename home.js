@@ -896,9 +896,18 @@ function renderMugenDiaryHistory(root,heading){
 }
 
 /* Statistics use recorded dates only; forecasts never count as observations. */
-function mugenStatistics(data,months=3,today=mugenDay()){
- const end=mugenOrdinal(today);if(end===null)return null;
- const d=new Date(end*86400000),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-months);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));const begin=d.getTime()/86400000;
+function statsBoundary(today,months){
+ const d=new Date(today+'T00:00:00Z'),day=d.getUTCDate();
+ d.setUTCDate(1);
+ d.setUTCMonth(d.getUTCMonth()-months);
+ const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+ d.setUTCDate(Math.min(day,last));
+ return d.getTime()/86400000;
+}
+function mugenStatistics(data,months=3,today=mugenDay(),offset=0){
+ if(mugenOrdinal(today)===null)return null;
+ // Anchor both boundaries to the same date so February cannot shift the next window.
+ const end=statsBoundary(today,offset*months),begin=statsBoundary(today,(offset+1)*months)+1;
  const entries=Object.entries(mugenEntries(data)).filter(([k,e])=>mugenOrdinal(k)!==null&&mugenOrdinal(k)<=end&&e&&typeof e==='object');
  const starts=[...new Set([data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[]),...entries.filter(([,e])=>e.periodStart===true).map(([k])=>k)].map(mugenOrdinal).filter(n=>n!==null&&n<=end))].sort((a,b)=>a-b);
  const cycles=starts.slice(1).map((n,i)=>({start:starts[i],end:n,length:n-starts[i]})).filter(c=>c.end>=begin);
@@ -906,7 +915,7 @@ function mugenStatistics(data,months=3,today=mugenDay()){
  const symptoms=new Map(),moods=new Map(),pain=[],bleeding=new Set();
  for(const [k,e] of entries){if(mugenOrdinal(k)<begin)continue;if(['Слабые','Средние','Обильные'].includes(e.flow))bleeding.add(k)}
  for(const [k,e] of rows){for(const s of new Set(Array.isArray(e.symptoms)?e.symptoms.filter(x=>typeof x==='string'):[]))symptoms.set(s,(symptoms.get(s)||0)+1);if(typeof e.mood==='string'&&e.mood)moods.set(e.mood,(moods.get(e.mood)||0)+1);if(typeof e.pain==='number'&&Number.isFinite(e.pain)&&e.pain>=0&&e.pain<=10)pain.push(e.pain)}
- const periods=starts.map(n=>({start:n,end:mugenPeriodEnd(data,mugenDate(n),today)})).filter(p=>p.end!==null&&p.end>=begin).map(p=>({...p,length:p.end-p.start+1}));
+ const periods=starts.map(n=>({start:n,end:mugenPeriodEnd(data,mugenDate(n),mugenDate(end))})).filter(p=>p.end!==null&&p.end>=begin).map(p=>({...p,length:p.end-p.start+1}));
  const average=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
  return {begin,end,cycles,periods,periodMean:average(periods.map(p=>p.length)),rows,starts:starts.filter(n=>n>=begin),bleeding:bleeding.size,mean:average(cycles.map(c=>c.length)),pain:average(pain),symptoms:[...symptoms].sort((a,b)=>b[1]-a[1]),moods:[...moods].sort((a,b)=>b[1]-a[1]),observations:mugenObservationStats(rows)};
 }
@@ -923,29 +932,163 @@ function mugenTenShadows(header){
  const dog=(x,flip,fill,stroke,eye)=>'<g transform="translate('+x+' 0) scale('+flip+' 1)"><path d="M8 106 L18 84 8 68 0 52 15 62 26 78 43 65 58 62 68 45 67 19 82 37 95 17 96 48 109 59 121 62 117 71 103 76 94 72 83 89 87 108 78 108 71 90 55 88 47 108 38 108 40 85 29 90 23 108 Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5" stroke-linejoin="round"/><path d="M83 47 L92 53 83 58 76 53 Z" fill="#b53a55"/><path d="M97 57 L105 59 98 62 Z" fill="'+eye+'"/><path d="M67 65 L75 78 83 66" fill="none" stroke="'+stroke+'" opacity=".65"/></g>';
  svg.innerHTML='<ellipse class="shadow-pool" cx="150" cy="111" rx="136" ry="20" fill="#08050e" stroke="#9c70ed" stroke-width="2"/><g class="shadow-dogs">'+dog(13,1,'#e6e2ef','#b9a7e4','#45263f')+dog(287,-1,'#16111f','#9d83cb','#f5eaff')+'</g><g class="shadow-mist" fill="none" stroke="#9367df" stroke-width="2"><path d="M15 111 Q55 78 100 111 T185 111 T285 111"/><path d="M30 118 Q80 96 140 118 T270 118"/></g>';
  effect.append(svg);header.append(effect);setTimeout(()=>{effect.remove();active=false},1850)}
- title.tabIndex=0;title.setAttribute('role','button');title.setAttribute('aria-label','Десять теней. Удерживай для призыва.');
+ title.tabIndex=0;title.setAttribute('role','button');title.setAttribute('aria-label',title.textContent+'. Десять теней. Удерживай для призыва.');
  title.addEventListener('pointerdown',e=>{cancel();if(!e.isPrimary||e.button!==0||!allowed())return;origin=[e.clientX,e.clientY];timer=setTimeout(play,1000)});
  title.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel()});
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])title.addEventListener(name,cancel);
  title.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
  title.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat&&allowed()){e.preventDefault();play()}});
 }
-function renderMugenStatistics(root){
- root.classList.add('home-dashboard','stats-dashboard');root.style.setProperty('--phase','#bba0ff');
- const data=storage.read()||{},s=mugenStatistics(data,statsMonths),moodCatalog=mugenMoodCatalog(data),categoryCatalog=mugenCategoryCatalog(data),fmt=n=>n===null?'—':Number(n.toFixed(1)).toLocaleString('ru-RU');
- const header=mugenNode('section','card stats-header');header.append(mugenNode('h2','','Десять теней'),mugenNode('p','home-muted','Статистика по сохранённым данным'));root.append(header);mugenTenShadows(header);
- function controls(options,current,action,cls=''){const row=mugenNode('div','stats-controls'+cls);options.forEach(([value,label])=>{const b=mugenButton(label,()=>{action(value);show(3)});b.setAttribute('aria-pressed',String(value===current));row.append(b)});root.append(row)}
+function statsDate(day,year=false){
+ return new Date(day*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',...(year?{year:'numeric'}:{}),timeZone:'UTC'}).replace(/\s*г\.$/,'');
+}
+function statsChart(panel,cycles){
+ if(!cycles.length){
+  panel.append(mugenNode('p','home-muted','Пока нет завершённых циклов. Для расчёта нужны две отметки начала.'));
+  return;
+ }
+ const values=cycles.map(c=>c.length),low=Math.max(0,Math.min(...values)-1);
+ const step=Math.ceil((Math.max(...values)+1-low)/4),high=low+4*step;
+ const frame=mugenNode('div','cycle-plot'),axis=mugenNode('div','cycle-axis');
+ for(let i=0;i<5;i++)axis.append(mugenNode('span','',String(high-step*i)));
+ const scroll=mugenNode('div','cycle-scroll'),plot=mugenNode('div','cycle-graph');
+ plot.style.minWidth=cycles.length*60+'px';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 100 100');
+ svg.setAttribute('preserveAspectRatio','none');
+ svg.setAttribute('aria-hidden','true');
+ const points=values.map((n,i)=>[(i+.5)*100/values.length,(high-n)*100/(high-low)]);
+ const path=points.map(p=>p.join(',')).join(' ');
+ if(points.length>1){
+  svg.innerHTML='<defs><linearGradient id="cycle-fill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".36"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'+
+   '<polygon fill="url(#cycle-fill)" points="'+points[0][0]+',100 '+path+' '+points.at(-1)[0]+',100"/>'+
+   '<polyline points="'+path+'" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2.5" stroke-linejoin="round" fill="none"/>';
+ }
+ plot.append(svg);
+ const detail=mugenNode('p','cycle-readout');
+ detail.setAttribute('aria-live','polite');
+ let active;
+ cycles.forEach((c,i)=>{
+  const label=statsDate(c.start,true)+' — '+statsDate(c.end-1,true)+' · '+c.length+' дн.';
+  function select(){
+   active?.setAttribute('aria-pressed','false');
+   active=btn;
+   btn.setAttribute('aria-pressed','true');
+   detail.textContent=label;
+  }
+  const btn=mugenButton('',select,'cycle-point');
+  btn.setAttribute('aria-label',label);
+  btn.setAttribute('aria-pressed','false');
+  btn.style.left=points[i][0]+'%';
+  btn.style.top=points[i][1]+'%';
+  btn.append(mugenNode('strong','',String(c.length)));
+  const tick=mugenNode('span','cycle-tick',statsDate(c.end-1));
+  tick.style.left=btn.style.left;
+  plot.append(btn,tick);
+  if(i===cycles.length-1)select();
+ });
+ scroll.append(plot);frame.append(axis,scroll);panel.append(frame,detail);
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{scroll.scrollLeft=scroll.scrollWidth});
+}
+function renderMugenStatistics(root,heading){
+ root.className='home-dashboard today-dashboard stats-dashboard';
+ root.style.setProperty('--phase','var(--accent)');
+ const data=storage.read()||{},today=mugenDay(),s=mugenStatistics(data,statsMonths,today);
+ const prev=mugenStatistics(data,statsMonths,today,1);
+ const moodCatalog=mugenMoodCatalog(data),categoryCatalog=mugenCategoryCatalog(data);
+ const fmt=n=>Number(n.toFixed(1)).toLocaleString('ru-RU');
+ const days=n=>n===null?'—':fmt(n)+' дн.';
+ const range=period=>statsDate(period.begin,mugenDate(period.begin).slice(0,4)!==mugenDate(period.end).slice(0,4))+' — '+statsDate(period.end,true);
+ const title=mugenNode('div','today-title stats-title');
+ title.append(heading,mugenNode('span','',range(s)));root.append(title);
+ function controls(options,current,action,cls=''){
+  const row=mugenNode('div','stats-controls'+cls);
+  for(const [value,label] of options){
+   const b=mugenButton(label,()=>{action(value);show(3)},'stats-option');
+   b.setAttribute('aria-pressed',String(value===current));row.append(b);
+  }
+  root.append(row);
+ }
+ 
  controls([[1,'1 месяц'],[3,'3 месяца'],[6,'6 месяцев']],statsMonths,v=>statsMonths=v);
  controls([[0,'Обзор'],[1,'Циклы'],[2,'Симптомы'],[3,'Настроение'],[4,'Категории']],statsTab,v=>statsTab=v,' stats-tabs');
- const panel=mugenNode('section','card stats-panel');root.append(panel);
- const line=(label,value)=>{const row=mugenNode('div','stats-line');row.append(mugenNode('span','',label),mugenNode('strong','',value));panel.append(row)};
- const bars=(items,empty,withMood=false)=>{if(!items.length){panel.append(mugenNode('p','home-muted',empty));return}const max=Math.max(...items.map(x=>x[1]),1);for(const [label,n] of items){const p=mugenNode('progress','stats-bar');if(withMood){const item=mugenMoodInfo(label,moodCatalog),row=mugenNode('div','stats-line');row.append(mugenMoodLabel(item),mugenNode('strong','',String(n)));panel.append(row);p.className+=' mood-progress';p.style.setProperty('--mood-color',item.color)}else line(label,String(n));p.max=max;p.value=n;p.setAttribute('aria-label',label+': '+n);panel.append(p)}};
- if(statsTab===0){panel.append(mugenNode('h2','','Обзор'));line('Средняя длина завершённых циклов',s.mean===null?'—':fmt(s.mean)+' дн.');line('Завершённые циклы',String(s.cycles.length));line('Отмеченные начала',String(s.starts.length));line('Дни с отмеченным кровотечением',String(s.bleeding));line('Записи дневника',String(s.rows.length));if(s.cycles.length>=2){const a=s.cycles.map(c=>c.length);line('Разброс длительности',Math.min(...a)+'–'+Math.max(...a)+' дн.')}else panel.append(mugenNode('p','home-muted','Для сравнения длительности нужны минимум два завершённых цикла.'));line('Средняя фактическая длительность менструации',s.periodMean===null?'—':fmt(s.periodMean)+' дн.');line('Менструации с отмеченным окончанием',String(s.periods.length))}
- if(statsTab===1){panel.append(mugenNode('h2','','История циклов'));bars(s.cycles.slice().reverse().map(c=>[mugenPretty(mugenDate(c.start))+' — '+mugenPretty(mugenDate(c.end)),c.length]),'Нет завершённых циклов за выбранный период.');panel.append(mugenNode('p','home-muted','Длительность — число дней между отмеченными началами. В период включены циклы, завершившиеся в нём.'))}
- if(statsTab===2){panel.append(mugenNode('h2','','Симптомы'));line('Средняя отмеченная боль',s.pain===null?'—':fmt(s.pain)+' / 10');bars(s.symptoms,'Нет отмеченных симптомов.');panel.append(mugenNode('p','home-muted','Частота — число дней с отметкой симптома.'))}
- if(statsTab===3){panel.append(mugenNode('h2','','Настроение'));bars(s.moods,'Нет записей о настроении.',true);panel.append(mugenNode('p','home-muted','Частота — число дней с выбранным настроением.'))}
+ function section(label,tab,phase){
+  const block=mugenNode('section','card stats-panel'+(phase?' stats-art':'')+(phase==='luteal'?' stats-header':''));
+  if(tab!=null)block.append(mugenButton(label,()=>{statsTab=tab;show(3)},'stats-link'));
+  else block.append(mugenNode('h2','',label));
+  if(phase){block.dataset.phase=phase;mugenDayArtwork(block,phase,true)}
+  root.append(block);
+  return block;
+ }
+ function metric(block,label,value){
+  const row=mugenNode('div','stats-line');
+  row.append(mugenNode('span','',label),mugenNode('strong','',String(value)));
+  block.append(row);
+ }
+ function bars(block,items,empty,withMood=false){
+  if(!items.length){block.append(mugenNode('p','home-muted',empty));return}
+  for(const [label,n] of items){
+   const bar=mugenNode('progress','stats-bar');
+   if(withMood){
+    const item=mugenMoodInfo(label,moodCatalog),row=mugenNode('div','stats-line');
+    row.append(mugenMoodLabel(item),mugenNode('strong','',days(n)));block.append(row);
+    bar.className+=' mood-progress';bar.style.setProperty('--mood-color',item.color);
+   }else metric(block,label,days(n));
+   bar.max=items[0][1];bar.value=n;bar.setAttribute('aria-label',label+': '+n);
+   block.append(bar);
+  }
+ }
+ if(statsTab===0||statsTab===1){
+  const hero=section('Средняя длина цикла',null,'luteal');
+  hero.append(mugenNode('strong','stats-value',days(s.mean)),
+   mugenNode('span','stats-compare',prev.mean===null?'За прошлый период нет данных':'Ранее · '+days(prev.mean)),
+   mugenNode('span','stats-range',range(prev)));
+  mugenTenShadows(hero);
+  statsChart(section('Длина циклов',statsTab===0?1:null),s.cycles);
+ }
+ if(statsTab===0){
+  const mood=section('Настроение',3,'follicular');
+  for(const [name,count] of s.moods.slice(0,2)){
+   const row=mugenNode('div','stats-line');
+   row.append(mugenMoodLabel(mugenMoodInfo(name,moodCatalog)),mugenNode('strong','',days(count)));mood.append(row);
+  }
+  if(!s.moods.length)mood.append(mugenNode('p','home-muted','Нет отметок настроения.'));
+  bars(section('Симптомы',2),s.symptoms.slice(0,2),'Нет отмеченных симптомов.');
+  const diary=section('Записи дневника');
+  if(data.dayArtEnabled!==false)diary.prepend(calendarIcon('log','stats-fist'));
+  metric(diary,'За выбранный период',s.rows.length);
+  metric(diary,'За прошлый период',prev.rows.length);
+ }
+ if(statsTab===0||statsTab===1){
+  const periods=section('Менструации',null,'period');
+  periods.append(mugenNode('strong','stats-value',days(s.periodMean)),mugenNode('span','stats-compare','Средняя длительность'));
+  metric(periods,'С отмеченным окончанием',s.periods.length);
+  const summary=section('Отметки цикла');
+  metric(summary,'Завершённые циклы',s.cycles.length);
+  metric(summary,'Отмеченные начала',s.starts.length);
+  metric(summary,'Дни с отметкой кровотечения',s.bleeding);
+  if(s.cycles.length>=2){
+   const lengths=s.cycles.map(c=>c.length);
+   metric(summary,'Разброс длительности',Math.min(...lengths)+'–'+Math.max(...lengths)+' дн.');
+  }
+ }
+ if(statsTab===1){
+  const history=section('История циклов');
+  for(const c of s.cycles.slice().reverse())metric(history,statsDate(c.start,true)+' — '+statsDate(c.end-1,true),days(c.length));
+  history.append(mugenNode('p','home-muted','Длина цикла считается от его начала до дня перед следующим началом. Цикл учитывается при отметке следующего начала.'));
+ }
+ if(statsTab===2){
+  const pain=section('Средняя отмеченная боль',null,'ovulation');
+  pain.append(mugenNode('strong','stats-value',s.pain===null?'—':fmt(s.pain)+' / 10'));
+  bars(section('Симптомы по дням'),s.symptoms,'Нет отмеченных симптомов.');
+ }
+ if(statsTab===3){
+  const mood=section('Настроение',null,'follicular');
+  metric(mood,'Дни с отметками',s.moods.reduce((sum,[,n])=>sum+n,0));
+  bars(section('Настроение по дням'),s.moods,'Нет записей о настроении.',true);
+ }
  if(statsTab===4){
-  panel.append(mugenNode('h2','','Категории'));
+  const panel=section('Категории');
   if(!s.observations.length)panel.append(mugenNode('p','home-muted','Нет наблюдений за выбранный период. Категории можно включить в настройках.'));
   for(const [name,counts] of s.observations){
    const info=mugenCategoryInfo(name,categoryCatalog),group=mugenNode('section','category-stat'),title=mugenNode('h3','');title.append(mugenMoodLabel(info));group.append(title);
