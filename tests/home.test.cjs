@@ -122,6 +122,58 @@ vm.runInContext('show(4)',ctx);tree(screen).find(n=>n.attrs?.['aria-label']==='�
 vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24').onclick();tree(screen).find(n=>n.textContent==='Открыть дневник').onclick();assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').attrs['aria-pressed'],'true');assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').attrs['aria-pressed'],'true');
 
 
+{
+ const before=store;
+ const run=code=>vm.runInContext(code,ctx);
+ const all=cls=>tree(screen).filter(n=>n.className===cls);
+ const byLabel=label=>tree(screen).find(n=>n.attrs?.['aria-label']===label);
+ const click=label=>tree(screen).find(n=>n.textContent===label).onclick();
+ const change=(label,value)=>{const el=byLabel(label);el.value=value;el.onchange()};
+ store={...before,lastStart:'2026-12-15',periodStarts:[],entries:{
+  '2026-12-25':{updatedAt:1,note:'future'},
+  '2026-12-15':{updatedAt:1,periodStart:true,note:'текст',symptoms:['Усталость'],mood:'Хорошее',tags:['отдых']},
+  '2026-12-20':{updatedAt:2,symptoms:['Усталость'],pain:0},
+  '2026-11-02':{updatedAt:3,symptoms:['Свой симптом'],favorite:true},
+  '2026-10-01':{periodStart:true}
+ }};
+ const snapshot=JSON.stringify(store);
+ run("diaryEditing=null;diaryMood='';diaryTab='records';show(2)");
+ assert.deepEqual(all('diary-month-title').map(n=>n.textContent),['Декабрь 2026','Ноябрь 2026']);
+ assert.equal(all('diary-entry').length,3);
+ assert.equal(all('diary-cover')[1].dataset.phase,'period');
+ assert.equal(all('diary-start').length,1);
+ assert.equal(all('diary-highlight')[0].textContent,'Без боли');
+ assert(all('diary-filters')[0].hidden);
+ byLabel('Фильтры').onclick();
+ assert(!all('diary-filters')[0].hidden);
+ change('С даты','2026-12-15');
+ change('По дату','2026-12-20');
+ change('Все симптомы','Усталость');
+ assert.equal(all('diary-entry').length,2);
+ change('Любое настроение','Хорошее');
+ change('Все теги','отдых');
+ assert.equal(all('diary-entry').length,1);
+ change('По дату','2026-12-14');
+ assert.equal(all('diary-entry').length,0);
+ assert(tree(screen).some(n=>n.textContent.startsWith('Начальная дата позже')));
+ click('Сбросить фильтры');
+ change('Все симптомы','Свой симптом');
+ click('Избранное');
+ assert.equal(all('diary-entry').length,1);
+ click('Сбросить фильтры');
+ assert.equal(JSON.stringify(store),snapshot);
+ click('Теги');click('отдых · 1');
+ byLabel('В избранное').onclick();
+ assert.equal(store.entries['2026-12-15'].favorite,true);
+ click('Изменить');
+ assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'текст');
+ click('Назад к записям');
+ click('Удалить');
+ assert.deepEqual(store.entries['2026-12-15'],{periodStart:true});
+ assert.equal(all('diary-entry').length,2);
+ store=before;
+ run("diaryEditing=null;show(0)");
+}
 (async()=>{const snapshot=JSON.stringify(store);let p=await vm.runInContext(`(async()=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey('test_password_only',salt);const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(storage.read())));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted))})()`,ctx);assert.equal(p,snapshot);vm.runInContext('show(4)',ctx);assert(!tree(screen).some(n=>n.className==='settings-group cloud-account'));let calls=[];ctx.fetch=async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({authenticated:false,availableProviders:[]})}};doc.documentElement.dataset.mugenCloud='true';vm.runInContext('show(4)',ctx);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/session');assert.equal(calls[0][1].body,undefined);assert.equal(calls[0][1].cache,'no-store');assert(tree(screen).some(n=>n.textContent==='Сервер доступен. Продолжаем в локальном режиме.'));assert.equal(JSON.stringify(store),snapshot);
 const click=async label=>{tree(screen).find(n=>n.textContent===label).onclick();await new Promise(r=>setImmediate(r))};
 ctx.location={hostname:'zversk666.github.io'};
