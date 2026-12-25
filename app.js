@@ -169,6 +169,19 @@ function welcomeSetting(section){
  row.append(toggle,mugenNode('span','','Приветствие на главной'));
  section.append(row,error);
 }
+// Share the session check only during the same synchronous render.
+let renderSession;
+function mugenRenderSession(){
+ if(!renderSession){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  renderSession=fetch('/api/session',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal})
+   .then(response=>{if(!response.ok)throw Error();return response.json()})
+   .finally(()=>clearTimeout(timeout));
+  queueMicrotask(()=>{renderSession=null});
+ }
+ return renderSession;
+}
 let welcomeRefresh;
 function mountWelcome(line,heading){
  const quote=mugenNode('div','welcome-quote'),by=mugenNode('strong'),text=mugenNode('span');
@@ -183,9 +196,7 @@ function mountWelcome(line,heading){
   paint();
   if(document.documentElement.dataset.mugenCloud!=='true'||document.hidden)return;
   try{
-   const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',redirect:'error'});
-   if(!response.ok)return;
-   const session=await response.json(),id=session.account?.id;
+   const session=await mugenRenderSession(),id=session.account?.id;
    if(!session.authenticated||!id||welcomeRefresh!==refresh||current!==version||document.hidden)return;
    const profile=JSON.parse(localStorage.getItem('mugen:profile:v1:'+id))||{};
    const key='mugen:welcome-rank:v1:'+id;
@@ -197,7 +208,15 @@ function mountWelcome(line,heading){
  }
  welcomeRefresh=refresh;refresh();
 }
-document.addEventListener?.('visibilitychange',()=>welcomeRefresh?.());
+function pauseMugenEffects(){
+ if(document.hidden)document.documentElement.dataset.paused='true';
+ else delete document.documentElement.dataset.paused;
+}
+pauseMugenEffects();
+document.addEventListener?.('visibilitychange',()=>{
+ pauseMugenEffects();
+ welcomeRefresh?.();
+});
 function mugenProfile(root,id,provider){
  const key='mugen:profile:v1:'+id;
  let saved={};
@@ -248,7 +267,7 @@ function mugenProfile(root,id,provider){
  for(const [code,label] of mugenAvatars){
   const button=mugenButton('',()=>{choose(code);message.textContent=''},'profile-choice');
   button.setAttribute('aria-label','Аватар: '+label);
-  const img=mugenNode('img');img.alt='';img.dataset.avatar=code;img.src=mugenAvatarURL(code);img.loading='lazy';
+  const img=mugenNode('img');img.alt='';img.dataset.avatar=code;img.loading='lazy';img.decoding='async';img.src=mugenAvatarURL(code);
   button.append(img,mugenNode('span','',label));buttons.push([code,button]);choices.append(button);
  }
  choose(avatar);
@@ -651,7 +670,7 @@ if(i===0){
  screen.append(line);
 }else if(i===4){
  const line=mugenNode('div','today-title');line.append(h);screen.append(line);
-}const card=document.createElement('section');card.className='card';if(i===0){card.className='home-dashboard';renderMugenHome(card)}else if(i===1){renderMugenCalendar(card)}else if(i===2){card.className='home-dashboard';renderMugenDiaryHistory(card,h)}else if(i===3){renderMugenStatistics(card,h)}else{const p=document.createElement('p');p.textContent=['','Календарь будет добавлен на следующем этапе.','История записей будет добавлена на следующем этапе.','Здесь появится статистика цикла.','Локальное хранение · Без подписок'][i];if(i===4)mugenSettings(card);else card.append(p)}screen.append(card);[...nav.children].forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(card.mugenOpenDialog)card.mugenOpenDialog()}pages.forEach(([name,icon],i)=>{const b=document.createElement('button');const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');const path=document.createElementNS(s.namespaceURI,'path');path.setAttribute('d',['M3 10 12 3l9 7v11h-6v-7H9v7H3z','M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16','M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5','M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16V5','M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2 2 M16.4 16.4l2 2 M18.4 5.6l-2 2 M7.6 16.4l-2 2 M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10'][i]);s.append(path);b.append(s,document.createTextNode(name));b.onclick=()=>show(i);nav.append(b)});show(0);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
+}const card=document.createElement('section');card.className='card';if(i===0){card.className='home-dashboard';renderMugenHome(card)}else if(i===1){renderMugenCalendar(card)}else if(i===2){card.className='home-dashboard';renderMugenDiaryHistory(card,h)}else if(i===3){renderMugenStatistics(card,h)}else{const p=document.createElement('p');p.textContent=['','Календарь будет добавлен на следующем этапе.','История записей будет добавлена на следующем этапе.','Здесь появится статистика цикла.','Локальное хранение · Без подписок'][i];if(i===4)mugenSettings(card);else card.append(p)}screen.append(card);[...nav.children].forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(card.mugenOpenDialog)card.mugenOpenDialog()}pages.forEach(([name,icon],i)=>{const b=document.createElement('button');const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');const path=document.createElementNS(s.namespaceURI,'path');path.setAttribute('d',['M3 10 12 3l9 7v11h-6v-7H9v7H3z','M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16','M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5','M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16V5','M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2 2 M16.4 16.4l2 2 M18.4 5.6l-2 2 M7.6 16.4l-2 2 M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10'][i]);s.append(path);b.append(s,document.createTextNode(name));b.onclick=()=>show(i);nav.append(b)});if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
 let step=0;const draft={lastStart:'',cycleLength:28,periodLength:5,themeMode:'hybrid'};function onboarding(){nav.hidden=true;screen.replaceChildren();const card=document.createElement('section');card.className='card onboarding';const titles=['Добро пожаловать в MUGEN','Настройка цикла','Твой стиль','Конфиденциальность','Всё готово'];const progress=document.createElement('progress');progress.max=5;progress.value=step+1;card.append(progress);const h=document.createElement('h1');h.textContent=titles[step];card.append(h);function paragraph(t){const p=document.createElement('p');p.textContent=t;card.append(p)}function field(label,type,key,min,max){const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=type;input.value=draft[key];if(min!=null)input.min=min;if(max!=null)input.max=max;input.oninput=()=>draft[key]=type==='number'?(input.value===''?null:Number(input.value)):input.value;l.append(input);card.append(l);return input}let inputs=[];if(step===0){paragraph('Личный календарь цикла. Без подписок. Можно пользоваться без регистрации.');mugenCloudAccountPanel(card);backupPanel(card)}if(step===1){const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');inputs=[field('Первый день последних месячных','date','lastStart',null,today),field('Длительность цикла (дни)','number','cycleLength',1,365),field('Длительность менструации (дни)','number','periodLength',1,90)];paragraph('28 и 5 дней — ориентиры, не медицинская норма для каждого. Неизвестные значения можно оставить пустыми.');}if(step===2){const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const btn=document.createElement('button');btn.textContent=name;btn.style.borderColor=i===selected?color:'';btn.setAttribute('aria-pressed',String(i===selected));btn.onclick=()=>{selected=i;apply();onboarding()};list.append(btn)});card.append(list);const l=document.createElement('label');l.textContent='Режим оформления';const select=document.createElement('select');for(const [v,t] of [['hybrid','Гибридный'],['fixed','Постоянный'],['dynamic','Динамический']]){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o)}select.value=draft.themeMode;select.onchange=()=>draft.themeMode=select.value;l.append(select);card.append(l);paragraph('Автоматическая смена акцентов появится вместе с календарём.')}if(step===3)paragraph('Записи хранятся в браузере на этом устройстве. По умолчанию записи остаются здесь. При включении синхронизации в облако отправляется зашифрованная копия. Очистка данных браузера может удалить записи. Локальное хранение не является шифрованием или блокировкой доступа.');if(step===4)paragraph('Прогнозы будут приблизительными и не предназначены для контрацепции или диагностики.');const actions=document.createElement('div');actions.className='onboarding-actions';function button(t,fn,primary=false){const btn=document.createElement('button');btn.textContent=t;if(primary)btn.className='primary';btn.onclick=fn;actions.append(btn)}if(step>0)button('Назад',()=>{step--;onboarding()});if(step===1)button('Пропустить',()=>{draft.lastStart='';draft.cycleLength=null;draft.periodLength=null;step++;onboarding()});button(step===4?'Начать':'Далее',()=>{if(inputs.some(i=>!i.reportValidity()))return;if(step===1&&draft.cycleLength!=null&&draft.periodLength!=null&&draft.periodLength>draft.cycleLength){alert('Длительность менструации не должна превышать длительность цикла.');return}if(step<4){step++;onboarding();return}if(!storage.write({...storage.read(),...draft,theme:selected,onboardingComplete:true})){alert('Не удалось сохранить настройки. Проверь доступность хранилища.');return}nav.hidden=false;show(0)},true);card.append(actions);screen.append(card)}
 const enc=new TextEncoder(),dec=new TextDecoder();
 function b64(a){let s='';a=new Uint8Array(a);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}
@@ -701,6 +720,7 @@ if(document.documentElement.dataset.mugenCloud==='true'){
 if(!storage.read()?.onboardingComplete)onboarding();
 else if(accountReturn)show(4);
 else {
+ show(0);
  backupReminder();
  if(document.documentElement.dataset.mugenCloud==='true'&&typeof mugenSync!=='undefined')mugenSync.startup();
 }
