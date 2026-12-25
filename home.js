@@ -702,6 +702,11 @@ function calendarSwipe(grid,move){
   move(dx<0?1:-1);
  },{passive:false});
 }
+function calendarMotion(){
+ const {motion,infinityPower}=document.documentElement.dataset;
+ return motion!=='off'&&infinityPower!=='save'&&typeof window!=='undefined'&&
+  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
 function renderMugenCalendar(root){
  const today=mugenDay(),data=storage.read()||{},info=mugenDayInfo(data,today);
  root.className='home-dashboard today-dashboard calendar-dashboard';
@@ -717,13 +722,19 @@ function renderMugenCalendar(root){
   calendarSelected=null;
   show(1);
   const next=screen.querySelector?.('.calendar-grid');
-  if(next?.animate&&data.appearance?.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-   next?.animate?.([{opacity:.55,transform:'translateX('+n*14+'px)'},{opacity:1,transform:'none'}],{duration:190,easing:'ease-out'});
+  if(next?.animate&&calendarMotion()){
+   const low=data.appearance?.motion==='low';
+   next.animate([{opacity:.48,transform:'translateX('+n*(low?8:32)+'px)'},{opacity:1,transform:'none'}],
+    {duration:low?155:245,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
  }
  const prev=mugenButton('‹',()=>move(-1),'month-arrow'),next=mugenButton('›',()=>move(1),'month-arrow');
  prev.setAttribute('aria-label','Предыдущий месяц');
  next.setAttribute('aria-label','Следующий месяц');
- head.append(prev,mugenNode('h2','',date.toLocaleDateString('ru-RU',{month:'long',timeZone:'UTC'})+' '+year),next);
+ const monthName=date.toLocaleDateString('ru-RU',{month:'long',timeZone:'UTC'});
+ const heading=mugenNode('h2','',monthName[0].toUpperCase()+monthName.slice(1)+' '+year);
+ heading.setAttribute('aria-live','polite');
+ head.append(prev,heading,next);
  panel.append(head);
  const grid=mugenNode('div','calendar-grid');
  calendarSwipe(grid,move);
@@ -742,6 +753,7 @@ function renderMugenCalendar(root){
  root.append(panel,summary);
  let active;
  function select(key,btn){
+  const changed=active&&active!==btn;
   active?.setAttribute('aria-pressed','false');
   active=btn;
   active.setAttribute('aria-pressed','true');
@@ -752,13 +764,16 @@ function renderMugenCalendar(root){
    v.phase==='start'?'Прогноз начала менструации':title;
   const hero=mugenNode('div','calendar-hero');
   hero.style.setProperty('--day-color',color);
-  hero.append(mugenNode('h2','',mugenPretty(key)),mugenNode('strong','',label));
+  const shortPhase={follicular:'Фолликулярная фаза',ovulation:'Возможная овуляция',luteal:'Лютеиновая фаза'};
+  hero.append(mugenNode('h2','',mugenPretty(key)));
+  if(key<=today&&prior)hero.append(mugenNode('span','calendar-count',(mugenOrdinal(key)-mugenOrdinal(prior)+1)+'-й день цикла'));
+  const phase=mugenNode('strong','calendar-phase',shortPhase[v.phase]||label);
+  phase.setAttribute('aria-label',label);
+  hero.append(phase);
   if(key>today)hero.append(mugenNode('span','','Будущая дата · только прогноз'));
-  else{
-   if(prior)hero.append(mugenNode('span','',(mugenOrdinal(key)-mugenOrdinal(prior)+1)+'-й день цикла'));
-   hero.append(mugenButton('Открыть дневник',()=>{calendarSelected=key;show(1)},'calendar-open'));
-  }
+  else hero.append(mugenButton('Открыть дневник',()=>{calendarSelected=key;show(1)},'calendar-open'));
   summary.replaceChildren(hero);
+  if(changed&&hero.animate&&calendarMotion())hero.animate([{opacity:.6},{opacity:1}],{duration:160});
   mugenDayArtwork(hero,v.phase,true);
  }
  for(let i=1;i<=days;i++){
@@ -766,6 +781,8 @@ function renderMugenCalendar(root){
   const forecast=!v.actual&&['start','period','follicular','ovulation','luteal'].includes(v.phase);
   const btn=mugenButton(String(i),()=>select(key,btn),'calendar-day'+(v.actual?' actual':forecast?' forecast':'')+(key===today?' today':''));
   btn.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);
+  btn.dataset.phase=v.phase;
+  if(v.logged)btn.dataset.logged='true';
   btn.setAttribute('aria-pressed','false');
   if(key===today)btn.setAttribute('aria-current','date');
   btn.setAttribute('aria-label',mugenPretty(key)+(v.actual?', отметка менструации':forecast?', прогноз: '+(v.phase==='start'?'начало менструации':mugenPhaseInfo[v.phase][0]):'')+(v.logged?', есть запись':''));
