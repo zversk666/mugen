@@ -1,12 +1,38 @@
 import {randomToken, resolveVerifiedIdentity, createSession, readSessionCookie} from './accounts.mjs';
 
-async function provider(url, options) {
+// Map only known failures. Never send provider text, codes or tokens to the browser.
+const tokenReasons = new Map([
+  ['invalid_client','client'], ['unauthorized_client','client'],
+  ['invalid_grant','grant'], ['bad_verification_code','grant'], ['expired_token','grant'],
+  ['invalid_request','request'], ['unsupported_grant_type','request'], ['invalid_scope','request'],
+  ['temporarily_unavailable','busy'], ['server_error','busy']
+]);
+class ExchangeError extends Error {}
+
+async function provider(url, options, exchange=false) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch(url, {...options, redirect:'error', signal:controller.signal});
-    if (!response.ok) throw Error('provider unavailable');
-    return await response.json();
+    if (!exchange) {
+      if (!response.ok) throw Error('provider unavailable');
+      return await response.json();
+    }
+    if (response.status === 429 || response.status >= 500) throw new ExchangeError('busy');
+    let body;
+    try { body = await response.json(); }
+    catch (error) {
+      if (controller.signal.aborted) throw error;
+      throw new ExchangeError(response.ok ? 'format' : 'rejected');
+    }
+    if (!response.ok || body?.error) {
+      throw new ExchangeError(tokenReasons.get(body?.error) || 'rejected');
+    }
+    if (typeof body?.access_token !== 'string' || !body.access_token.trim()) throw new ExchangeError('format');
+    return body;
+  } catch (error) {
+    if (!exchange || error instanceof ExchangeError) throw error;
+    throw new ExchangeError(controller.signal.aborted ? 'timeout' : 'network');
   } finally { clearTimeout(timer); }
 }
 
@@ -60,11 +86,10 @@ export function oauth(config) {
 
     try {
       const token = await provider(config.token, {
-        method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded', Accept:'application/json'},
         body:new URLSearchParams({grant_type:'authorization_code', client_id:config.clientId(env),
-          code, code_verifier:verifier, ...config.exchange(env, env.MUGEN_ORIGIN + callback)})
-      });
-      if (typeof token.access_token !== 'string' || !token.access_token) return failed();
+          code, code_verifier:verifier, ...config.exchange(env, env.MUGEN_ORIGIN + callback)}).toString()
+      }, true);
       stage='profile';
       const profile = await provider(config.userInfo, {
         headers:{Authorization:config.scheme + ' ' + token.access_token}
@@ -76,7 +101,9 @@ export function oauth(config) {
       stage='session';
       const session = await createSession(env.DB, id, {previousToken:readSessionCookie(request)});
       return redirect('/#account', '', session.cookie);
-    } catch { return failed(); }
+    } catch (error) {
+      return error instanceof ExchangeError ? failed('token-' + error.message) : failed();
+    }
   }
 
   return {name:config.name, start, callback, enabled, begin, finish};

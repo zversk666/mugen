@@ -40,7 +40,7 @@ assert.equal(await lookupSession(DB,request('/api/session',{Cookie:SESSION_COOKI
 assert.equal((await lookupSession(DB,request('/api/session',{Cookie:cookie}))).id,first);
 
 const health=await api('/api/health');
-assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.1.1',authentication:'not_configured',syncAvailable:false});
+assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.1.2',authentication:'not_configured',syncAvailable:false});
 assert.match(health.headers.get('Cache-Control'),/no-store/);
 assert.equal(health.headers.get('Access-Control-Allow-Origin'),null);
 const guest=await api('/api/session');
@@ -116,9 +116,13 @@ globalThis.fetch=async (url,options)=>{
  assert.equal(options.redirect,'error');
  if(url==='https://oauth.yandex.ru/token'){
   assert.equal(options.method,'POST');
-  assert.equal(options.body.get('client_id'),'testclient');
-  assert.equal(options.body.get('code'),'testcode');
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(options.body.get('code_verifier')));
+  assert.equal(typeof options.body,'string');
+  assert.equal(options.headers['Content-Type'],'application/x-www-form-urlencoded');
+  const form=new URLSearchParams(options.body);
+  assert.equal(form.get('client_id'),'testclient');
+  assert.equal(form.get('client_secret'),env.YANDEX_CLIENT_SECRET??null);
+  assert.equal(form.get('code'),'testcode');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(form.get('code_verifier')));
   assert.equal(Buffer.from(digest).toString('base64url'),challenge);
   return Response.json({access_token:'testtoken'});
  }
@@ -166,7 +170,29 @@ try{
   assert(!JSON.stringify([...res.headers]).includes('testtoken'));
   return cookies[1].split(';')[0];
  }
- const a=await login(), b=await login('; '+a);
+ const a=await login();
+ env.YANDEX_CLIENT_SECRET='private&=+secret';
+ const b=await login('; '+a);
+ delete env.YANDEX_CLIENT_SECRET;
+ const mock=globalThis.fetch;
+ for(const [reason,response] of [
+  ['client',()=>Response.json({error:'invalid_client',error_description:'sensitive-payload'},{status:401})],
+  ['grant',()=>Response.json({error:'invalid_grant'},{status:400})],
+  ['request',()=>Response.json({error:'invalid_request'},{status:400})],
+  ['busy',()=>new Response('sensitive-payload',{status:429})],
+  ['busy',()=>new Response('sensitive-payload',{status:503})],
+  ['rejected',()=>Response.json({error:'sensitive-payload'},{status:403})],
+  ['format',()=>new Response('sensitive-payload')],
+  ['format',()=>Response.json({access_token:''})],
+  ['network',()=>{throw Error('sensitive-payload')}]
+ ]){
+  globalThis.fetch=async()=>response();
+  const res=await (await initiate())(query);
+  await failure(res,'token-'+reason);
+  assert(!JSON.stringify([...res.headers]).includes('sensitive-payload'));
+  assert.equal(res.headers.getSetCookie().length,1);
+ }
+ globalThis.fetch=mock;
  assert.notEqual(a,b);
  assert.equal(rowCount('accounts'),initial+1);
  assert.equal(await lookupSession(DB,request('/',{Cookie:a})),null);
@@ -199,7 +225,7 @@ globalThis.fetch=async (url,options)=>{
  assert.equal(options.redirect,'error');
  if(url==='https://oauth2.googleapis.com/token'){
   assert.equal(options.method,'POST');
-  const body=options.body;
+  const body=new URLSearchParams(options.body);
   assert.equal(body.get('code'),'googlecode');
   assert.equal(body.get('client_id'),googleClient);
   assert.equal(body.get('client_secret'),secret);
@@ -238,7 +264,7 @@ try{
  assert.equal(requests,0);
  for(mode of ['reject','missing']){
   const res=await (await googleFlow())();
-  assert.equal(location(res),mode==='reject'?'/#account-token':'/#account-identity');
+  assert.equal(location(res),mode==='reject'?'/#account-token-rejected':'/#account-identity');
   assert.match(res.headers.get('Set-Cookie'),/Max-Age=0/);
   assert.equal(rowCount('accounts'),beforeGoogle);
  }

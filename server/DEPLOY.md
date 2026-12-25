@@ -90,7 +90,11 @@ Google получает запрос openid email. Worker обменивает �
    типа Secret на этапе выполнения, чтобы они сохранялись при деплое Wrangler.
    `MUGEN_ORIGIN` содержит адрес вида `https://<ваш-домен>` без завершающего
    слеша, `YANDEX_CLIENT_ID` содержит Client ID. Эти значения публичны.
-   Client Secret не нужен при [обмене с PKCE](https://yandex.ru/dev/id/doc/ru/codes/code-url).
+   По умолчанию Client Secret не нужен при [обмене с PKCE](https://yandex.ru/dev/id/doc/ru/codes/code-url).
+   При отказе invalid_client сначала проверьте Client ID и статус приложения.
+   Если для веб-клиента нужен секрет, можно добавить YANDEX_CLIENT_SECRET
+   только в Runtime Variables and Secrets рабочего Worker как Secret. PKCE
+   остаётся включённым. Не отправляйте секреты и адреса возврата с кодом в чат.
 3. Опубликуйте настройки. Проверьте /api/health (authentication = configured)
    и /api/session (availableProviders содержит yandex). В настройках приложения
    проверьте отмену, вход, перезагрузку и выход в Safari и отдельно в PWA.
