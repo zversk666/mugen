@@ -1152,3 +1152,71 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 @keyframes love-shimmer{from{opacity:.35;transform:rotate(-6deg)}to{opacity:1;transform:rotate(12deg)}}
 @keyframes love-stream{from{transform:translateY(12%) rotate(-24deg);opacity:.28}to{transform:translateY(-13%) rotate(-12deg);opacity:var(--aura)}}
 @keyframes love-open{0%{opacity:0;transform:scale(.3)}24%,75%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.14)}}
+
+/* MUGEN 18.0 · Живой календарь */
+.calendar-dashboard{
+ --rim:color-mix(in srgb,var(--accent) 70%,white);
+ --halo:color-mix(in srgb,var(--accent) 45%,transparent);
+ --mark:#ff92ab;--light:12px;
+}
+:root[data-glow=low] .calendar-dashboard{--light:5px}
+:root[data-glow=high] .calendar-dashboard{--light:18px}
+:root[data-glow=off] .calendar-dashboard{--light:0px;--halo:transparent}
+.calendar-dashboard>.card:is(.calendar-panel,.calendar-summary){
+ border:1px solid color-mix(in srgb,var(--rim) 52%,transparent);
+ box-shadow:inset 0 1px var(--light) color-mix(in srgb,var(--halo) 32%,transparent);
+ border-radius:22px
+}
+.calendar-head .month-arrow{color:var(--rim)}
+.calendar-head h2{font-size:clamp(18px,5.4vw,23px)}
+.calendar-grid .calendar-weekday{color:var(--rim);padding-bottom:6px}
+.calendar-grid .calendar-day{
+ border:1px solid transparent;background:transparent;box-shadow:none;
+ color:#f8f6ff;font-size:clamp(16px,4.7vw,20px);border-radius:11px;
+ grid-template-rows:22px 26px;line-height:22px;overflow:visible
+}
+.calendar-grid .calendar-day.actual{background:linear-gradient(155deg,#852842bb,#53152d88)}
+.calendar-grid .calendar-day.today{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.calendar-legend i,.calendar-day:is(.actual,.forecast)::before{
+ box-sizing:border-box;border-radius:50%;width:9px;height:9px;border:1.5px solid var(--rim)
+}
+.calendar-day:is(.actual,.forecast)::before{
+ content:'';position:absolute;width:6px;height:6px;top:3px;left:1px
+}
+.calendar-legend i.actual,.calendar-day.actual::before{background:var(--mark);border-color:var(--mark)}
+.calendar-legend i.forecast{border-style:solid}
+.calendar-day[data-logged] .calendar-log{
+ grid-row:auto;top:auto;bottom:1px;right:0;width:42%;max-width:21px;height:16px;
+ background:#0e0b20;border-radius:50%
+}
+.calendar-day[data-logged] .calendar-mark{width:72%;justify-self:start}
+.calendar-grid .calendar-day[aria-pressed=true]{
+ z-index:1;outline:1.5px solid var(--rim);outline-offset:-1px;
+ box-shadow:0 0 var(--light) var(--halo),inset 0 0 var(--light) var(--halo);
+ background-color:color-mix(in srgb,var(--accent) 20%,transparent)
+}
+.calendar-grid .calendar-day:focus-visible{outline:2px solid white;outline-offset:1px}
+.calendar-day[aria-pressed=true]::after{
+ content:'';pointer-events:none;position:absolute;inset:42% -6% 35%;
+ border:1px solid var(--rim);border-radius:50%;transform:rotate(-18deg);
+ mask-image:linear-gradient(90deg,black,transparent 34% 66%,black);
+ box-shadow:0 0 var(--light) var(--halo)
+}
+:root[data-shrine=on] .calendar-day[aria-pressed=true]::after{border-radius:0;border-width:2px 0;transform:skewY(-26deg)}
+:root[data-shadows=on] .calendar-day[aria-pressed=true]::after{inset:69% -3% 3%;transform:none;border-style:double;border-width:3px}
+:root[data-resonance=on] .calendar-day[aria-pressed=true]::after{inset:10% -4%;border-style:dotted;border-width:2px;transform:rotate(12deg)}
+:root[data-flash=on] .calendar-day[aria-pressed=true]::after{border-radius:0;transform:skewY(-35deg);border-width:3px 0 1px}
+:root[data-love=on] .calendar-day[aria-pressed=true]::after{transform:rotate(24deg);border:3px double var(--rim)}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-motion=off],[data-infinity-power=save]) .calendar-day[aria-pressed=true]::after{animation:calendar-arrive .32s ease-out}
+}
+@keyframes calendar-arrive{from{opacity:0;scale:.7}to{opacity:1;scale:1}}
+.calendar-dashboard .calendar-hero{
+ gap:5px;min-height:174px;padding-block:17px;
+ background:radial-gradient(ellipse at 75% 30%,color-mix(in srgb,var(--day-color) 24%,var(--base)),var(--base) 85%)
+}
+.calendar-hero .calendar-count{font-size:clamp(15px,4.2vw,18px);color:white}
+.calendar-hero .calendar-phase{font-size:clamp(13px,3.8vw,16px);font-weight:500}
+.calendar-hero .calendar-open{background:linear-gradient(120deg,white,var(--rim));box-shadow:0 0 var(--light) var(--halo);max-width:100%}
+.calendar-hero img[src$="/megumi.webp"]{object-fit:contain;object-position:right center}
+.calendar-hero img[src$="/nobara.webp"]{object-position:85% center}
