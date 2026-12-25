@@ -174,6 +174,62 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  store=before;
  run("diaryEditing=null;show(0)");
 }
+{
+ const before=store,run=code=>vm.runInContext(code,ctx);
+ const all=cls=>tree(screen).filter(n=>n.className===cls);
+ const click=label=>tree(screen).find(n=>n.textContent===label).onclick();
+ const stats=(months,today,offset=0)=>JSON.parse(run("JSON.stringify(mugenStatistics(storage.read(),"+months+",'"+today+"',"+offset+"))"));
+ const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
+ store={onboardingComplete:true,periodStarts:['2026-08-03','2026-09-01','2026-09-30','2026-10-28','2026-11-26','2026-12-23'],lastStart:'2026-12-23',
+  periodEnds:{'2026-11-26':'2026-11-30'},entries:{
+   '2026-09-24':{updatedAt:1,mood:'Обычное'},
+   '2026-09-25':{updatedAt:1,pain:0,symptoms:['Усталость','Усталость']},
+   '2026-12-24':{updatedAt:1,pain:4,mood:'Хорошее'},
+   '2026-12-25':{updatedAt:1,pain:8,periodStart:true}
+  }};
+ const snapshot=JSON.stringify(store);
+ const s=stats(3,'2026-12-24'),prev=stats(3,'2026-12-24',1);
+ assert.equal(iso(s.begin),'2026-09-25');
+ assert.equal(prev.end,s.begin-1);
+ assert.equal(prev.mean,29);
+ assert.equal(s.mean,28.25);
+ assert.equal(s.periodMean,5);
+ assert.equal(s.rows.length,2);
+ assert.equal(prev.rows.length,1);
+ assert.equal(s.pain,2);
+ assert.deepEqual(s.symptoms,[['Усталость',1]]);
+ assert.equal(iso(stats(1,'2024-03-31').begin),'2024-03-01');
+ assert.equal(iso(stats(1,'2024-03-31',1).begin),'2024-02-01');
+ assert.equal(iso(stats(6,'2026-01-03').begin),'2025-07-04');
+ run("statsTab=0;statsMonths=3;show(3)");
+ const points=all('cycle-point');
+ assert.equal(points.length,4);
+ assert.equal(points[3].attrs['aria-pressed'],'true');
+ points[0].onclick();
+ assert.equal(points[3].attrs['aria-pressed'],'false');
+ assert.equal(all('cycle-readout')[0].textContent,points[0].attrs['aria-label']);
+ assert.match(points[0].attrs['aria-label'],/29 сент/);
+ click('1 месяц');
+ assert.equal(all('cycle-point').length,2);
+ click('6 месяцев');
+ assert.equal(all('cycle-point').length,5);
+ click('Длина циклов');
+ assert.equal(run('statsTab'),1);
+ click('Симптомы');
+ assert(tree(screen).some(n=>n.dataset?.phase==='ovulation'));
+ assert.equal(JSON.stringify(store),snapshot);
+ store={onboardingComplete:true,dayArtEnabled:false,periodStarts:['2026-11-01','2026-12-01']};
+ run('statsTab=0;show(3)');
+ assert.equal(all('cycle-point').length,1);
+ assert.equal(all('day-art-slot').length,0);
+ assert.equal(all('stats-fist').length,0);
+ store={onboardingComplete:true};
+ run('show(3)');
+ assert.equal(all('cycle-point').length,0);
+ assert.equal(all('stats-value')[0].textContent,'—');
+ store=before;
+ run('statsMonths=3;show(0)');
+}
 (async()=>{const snapshot=JSON.stringify(store);let p=await vm.runInContext(`(async()=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey('test_password_only',salt);const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(storage.read())));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted))})()`,ctx);assert.equal(p,snapshot);vm.runInContext('show(4)',ctx);assert(!tree(screen).some(n=>n.className==='settings-group cloud-account'));let calls=[];ctx.fetch=async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({authenticated:false,availableProviders:[]})}};doc.documentElement.dataset.mugenCloud='true';vm.runInContext('show(4)',ctx);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/session');assert.equal(calls[0][1].body,undefined);assert.equal(calls[0][1].cache,'no-store');assert(tree(screen).some(n=>n.textContent==='Сервер доступен. Продолжаем в локальном режиме.'));assert.equal(JSON.stringify(store),snapshot);
 const click=async label=>{tree(screen).find(n=>n.textContent===label).onclick();await new Promise(r=>setImmediate(r))};
 ctx.location={hostname:'zversk666.github.io'};
