@@ -1338,3 +1338,15 @@ summary.technique-label :is(strong,.technique-seal){color:var(--accent);border-c
 :root:is([data-infinity-power=save],[data-motion=off],[data-glow=off],[data-easter=false]) .technique-paused{display:block}
 @media(prefers-reduced-motion:reduce){.technique-reduced{display:block}}
 .home-orbit[title]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+
+/* MUGEN 19.1 · Бесконечность */
+.today-hero[data-barrier=ready]{
+ touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;
+ -webkit-user-select:none;user-select:none;row-gap:clamp(42px,13vw,64px)
+}
+.today-hero[data-barrier=ready] .home-orbit{z-index:2}
+.today-hero[data-barrier=ready] .today-next{position:relative;z-index:2}
+.today-hero .infinity-stream{
+ position:absolute;inset:0 0 auto;width:100%;display:block;z-index:1;pointer-events:none;
+ mask-image:linear-gradient(to bottom,#000 90%,transparent)
+}
