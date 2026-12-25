@@ -42,6 +42,12 @@ for(const theme of [0,1,2,3,4,5,6]){
  assert.equal(homeNode('home-day').textContent,'—');
  assert(!tree(screen).some(n=>n.textContent==='Возможная овуляция'));
  assert(homeNode('today-symbol'));
+ if(theme===4){
+  const fist=homeNode('today-fist');
+  assert.equal(fist.src,'./assets/fist.webp');
+  fist.onerror();
+  assert.equal(homeNode('today-fist').children[0].src,'./assets/calendar/itadori.webp');
+ }
  assert(!homeNode('day-art-slot'));
  store={...beforeQuick,theme,lastStart:dateKey};
  vm.runInContext('show(0)',ctx);
@@ -294,6 +300,7 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
   assert.equal(root.dataset.shrine,name==='Зловещее святилище'?'on':'off');
   assert.equal(root.dataset.shadows,name==='Десять теней'?'on':'off');
   assert.equal(root.dataset.resonance,name==='Резонанс'?'on':'off');
+  assert.equal(root.dataset.flash,name==='Чёрная вспышка'?'on':'off');
  }
  tile('Бесконечность').onclick();
  assert.equal(root.dataset.infinity,'on');
@@ -402,6 +409,21 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
  assert.equal(prevented,true);
  assert.equal(rose.children[0].className,'nobara-resonance');
  assert.match(rose.children[0].children[0].innerHTML,/res-hammer/);
+ store.theme=4;vm.runInContext('selected=4;apply()',ctx);
+ const flash=new Node('span');flash.addEventListener=ring.addEventListener;
+ ctx.testRing=flash;vm.runInContext('mugenCycleRing(testRing)',ctx);
+ prevented=false;down();handlers.pointerup();handlers.click({preventDefault(){prevented=true}});
+ assert.equal(prevented,false);
+ root.dataset.infinityPower='save';down();assert.equal(pending,null);
+ root.dataset.infinityPower='normal';ctx.window.matchMedia=()=>({matches:true});
+ down();assert.equal(pending,null);ctx.window.matchMedia=()=>({matches:false});
+ for(const field of ['motion','glow','easter']){
+  store.appearance[field]=field==='easter'?false:'off';down();assert.equal(pending,null);delete store.appearance[field];
+ }
+ down();pending();handlers.click({preventDefault(){prevented=true}});
+ assert.equal(prevented,true);
+ assert.equal(flash.children[0].className,'black-flash');
+ assert.equal(flash.children[0].children[0].children.length,8);
  delete ctx.window;delete ctx.testRing;delete ctx.setTimeout;delete ctx.clearTimeout;
  store=before;
 }
