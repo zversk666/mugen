@@ -423,13 +423,20 @@ function mugenCycleRing(ring){
  const shrine=root.dataset.shrine==='on';
  const shadows=root.dataset.shadows==='on';
  const resonance=root.dataset.resonance==='on';
+ const flash=root.dataset.flash==='on';
  let timer=null,origin=null,active=false;
- const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows||resonance)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+ const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows||resonance||flash)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
  const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
  function play(){
   cancel();
   if(active||!ring.isConnected||!allowed())return;
   active=true;
+  if(flash){
+   const impact=mugenFlashEffect(storage.read()?.appearance||{});
+   ring.append(impact);
+   setTimeout(()=>{impact.remove();active=false},750);
+   return;
+  }
   if(resonance){
    const hammer=mugenHammerEffect();
    ring.append(hammer);
@@ -450,7 +457,7 @@ function mugenCycleRing(ring){
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
  ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
  ring.addEventListener('click',e=>{if(active)e.preventDefault()});
- ring.title=resonance?'Удерживай для Резонанса':shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
+ ring.title=flash?'Удерживай для Чёрной вспышки':resonance?'Удерживай для Резонанса':shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
  ring.mugenEffect=e=>{if(allowed()){e.preventDefault();play()}};
 }
 function mugenHomeFace(item){
@@ -551,7 +558,13 @@ function mugenHomeArt(hero,data,today){
  if(mugenArtFiles[mugenArtKey(phase)]){mugenDayArtwork(hero,phase,true);return}
  const symbol=mugenNode('span','today-symbol',data.theme===6?'愛':'∞');
  symbol.setAttribute('aria-hidden','true');
- if(data.theme===4)symbol.replaceChildren(calendarIcon('log','today-fist'));
+ if(data.theme===4){
+  const fist=mugenNode('img','today-fist');
+  fist.alt='';fist.decoding='async';
+  fist.onerror=()=>symbol.replaceChildren(calendarIcon('log','today-fist'));
+  fist.src='./assets/fist.webp';
+  symbol.replaceChildren(fist);
+ }
  hero.append(symbol);
 }
 function renderMugenHome(root){
@@ -611,10 +624,14 @@ function renderMugenHome(root){
 function mugenBlackFlash(data){
  const a=data?.appearance||{};if(a.easter===false||a.motion==='off'||typeof window==='undefined'||typeof document==='undefined'||typeof window.matchMedia!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const target=screen.querySelector('.home-feedback')||screen.querySelector('.home-button.primary');if(!target)return;
+ const effect=mugenFlashEffect(a);
+ target.classList.add('black-flash-anchor');target.append(effect);setTimeout(()=>{effect.remove();if(!target.querySelector('.black-flash'))target.classList.remove('black-flash-anchor')},750);
+}
+function mugenFlashEffect(a){
  const effect=mugenNode('span','black-flash');effect.setAttribute('aria-hidden','true');effect.dataset.level=a.motion==='low'?'low':a.motion==='high'?'high':'normal';
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 300 110');svg.setAttribute('preserveAspectRatio','none');
  for(let i=0;i<8;i++){const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d','M150 55 L'+(130+i*5)+' 39 L'+(140+i*4)+' 42 L'+(110+i*10)+' 8 L'+(130+i*5)+' 31 L'+(120+i*7)+' 28 Z');p.setAttribute('transform','rotate('+(i*45)+' 150 55)');svg.append(p)}
- effect.append(svg);target.classList.add('black-flash-anchor');target.append(effect);setTimeout(()=>{effect.remove();if(!target.querySelector('.black-flash'))target.classList.remove('black-flash-anchor')},750);
+ effect.append(svg);return effect;
 }
 function renderMugenDiary(root,today=mugenDay(),onSaved=null){
   const data=storage.read()||{},entry=mugenEntries(data)[today]||{};root.classList.add('home-dashboard');root.style.setProperty('--phase','#ff8c91');

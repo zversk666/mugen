@@ -28,7 +28,7 @@ async function checkToday(theme,today,expected,extra={}){
 (async()=>{
  for(let theme=0;theme<7;theme++)await checkToday(theme,'2026-12-25','sukuna',{lastStart:'2026-12-25'});
  for(const [date,file] of [['03','sukuna'],['09','gojo'],['15','nobara'],['22','megumi']])
-  for(const theme of [2,3])await checkToday(theme,'2026-12-'+date,file);
+  for(const theme of [2,3,4])await checkToday(theme,'2026-12-'+date,file);
  await checkToday(2,'2026-12-09','sukuna',{entries:{'2026-12-09':{flow:'Средние'}}});
  await checkToday(2,'2026-12-04','gojo',{periodEnds:{'2026-12-01':'2026-12-03'}});
  records.set('period',new Blob(['personal']));
