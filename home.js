@@ -421,6 +421,7 @@ function mugenObservationLabels(entry,catalog){
 const mugenTechniques=[
  {id:'infinity',name:'Пурпурный',who:'Годзё',description:'Синий и красный сходятся в одну точку, и по кольцу расходится фиолетовая волна.'},
  {id:'barrier',name:'Бесконечность',who:'Годзё',description:'Проведи пальцем вбок по иллюстрации на главной. Потоки света замедлятся у границы барьера и обогнут палец.'},
+ {id:'six-eyes',name:'Шесть глаз',who:'Годзё',description:'Дважды коснись стандартного портрета Годзё на главной или в календаре. В глазах вспыхивает голубой свет.'},
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
  {id:'resonance',name:'Резонанс',who:'Нобара',description:'Удар молотка по гвоздям вызывает волну проклятой энергии.'},
@@ -452,6 +453,7 @@ function mugenTechniquePanel(section){
  if(found.length<mugenTechniques.length){
   section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
+  if(!mugenDiscovered('six-eyes'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Годзё на главной или в календаре. На главной также работает Shift + ↑.'));
   section.append(mugenNode('p','technique-paused','Пасхалки приостановлены. Проверь энергосбережение, свечение, анимации и переключатель «Пасхалки» в оформлении.'));
   section.append(mugenNode('p','technique-reduced','На устройстве включено уменьшение движения. Пасхалки приостановлены.'));
  }
@@ -664,6 +666,97 @@ function mugenInfinityBarrier(hero,ring,next){
   const current=scene;
   setTimeout(()=>{if(scene===current)release()},1250);
  });
+}
+// Coordinates are in the bundled 729 x 1200 portrait. Local artwork has no eye anchors.
+function mugenSixEyesLayer(){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 729 1200');
+ svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('class','six-eyes-light');
+ const iris=(x,y,angle,scale)=>`<g transform="translate(${x} ${y}) rotate(${angle}) scale(${scale} 1)">
+  <ellipse rx="65" ry="25" fill="#009bff" opacity=".58" style="filter:blur(15px)"/>
+  <ellipse rx="31" ry="10" fill="#60eeff" opacity=".9" style="filter:blur(5px)"/>
+  <ellipse rx="13" ry="8" fill="#18cfff" stroke="#a8ffff" stroke-width="2"/>
+  <ellipse rx="8" ry="5" fill="#ffffff"/>
+  <ellipse rx="4" ry="5" fill="#033678"/><circle cx="-4" cy="-4" r="2.6" fill="white"/>
+ </g>`;
+ svg.innerHTML=iris(181,536,32,.69)+iris(320,544,-4,1)+
+  '<g class="six-eyes-trails" fill="none" stroke-linecap="round">'+
+  ['M165 529 Q121 521 98 483 T30 436','M160 525 C108 481 80 546 15 466',
+   'M342 541 C419 553 432 414 580 440 S692 385 731 369','M348 538 C439 493 429 513 485 457 S580 380 639 416']
+   .map(d=>'<path d="'+d+'" stroke="#009dff" stroke-width="10" opacity=".72" style="filter:blur(5px)"/><path d="'+d+'" stroke="#8ffaff" stroke-width="2"/>').join('')+
+  '</g><g class="six-eyes-sparks" fill="#caffff">'+
+  [[99,501],[127,523],[114,468],[375,521],[403,537],[426,476],[473,492],[501,423],[548,459],[583,406]]
+   .map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(i%3+1.5)+'"/>').join('')+'</g>';
+ return svg;
+}
+function mugenSixEyes(hero,slot,img){
+ const home=hero.classList?.contains?.('today-hero');
+ if(!home&&!hero.classList?.contains?.('calendar-hero'))return;
+ if(!mugenEffectsAllowed())return;
+ let pending=null,active=false;
+ hero.dataset.sixEyes='ready';
+ function play(){
+  if(active||!hero.isConnected||!mugenEffectsAllowed())return;
+  const layer=mugenSixEyesLayer();
+  function align(){
+   const w=img.clientWidth,h=img.clientHeight;
+   const scale=Math.max(w/729,h/1200);
+   const [px,py]=getComputedStyle(img).objectPosition.split(' ').map(v=>parseFloat(v)/100);
+   layer.style.width=729*scale+'px';
+   layer.style.height=1200*scale+'px';
+   layer.style.left=img.offsetLeft+(w-729*scale)*px+'px';
+   layer.style.top=img.offsetTop+(h-1200*scale)*py+'px';
+  }
+  align();
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(align):null;
+  observer?.observe(img);
+  active=true;
+  slot.append(layer);
+  hero.dataset.sixEyes='active';
+  mugenDiscover(mugenTechniques.find(item=>item.id==='six-eyes'));
+  setTimeout(()=>{
+   observer?.disconnect();layer.remove();
+   hero.dataset.sixEyes='ready';active=false;
+  },3000);
+ }
+ function cancel(){
+  if(pending)clearTimeout(pending.timer);
+  pending=null;
+ }
+ function single(){
+  cancel();
+  if(home&&hero.isConnected)hero.parentElement.open=!hero.parentElement.open;
+ }
+ hero.addEventListener('pointercancel',cancel);
+ hero.addEventListener('pointermove',e=>{
+  if(pending&&e.buttons&&Math.hypot(e.clientX-pending.x,e.clientY-pending.y)>30)cancel();
+ });
+ hero.addEventListener('click',e=>{
+  if(!home&&!e.detail&&slot.contains(e.target)){cancel();play();return}
+  const bounds=img.getBoundingClientRect();
+  if(e.defaultPrevented||!e.detail||e.target.closest('.home-orbit,.today-next,button')||
+     e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom||
+     !mugenEffectsAllowed()){cancel();return}
+  if(home)e.preventDefault();
+  if(pending&&Math.hypot(e.clientX-pending.x,e.clientY-pending.y)<=30){
+   cancel();play();return;
+  }
+  cancel();
+  pending={x:e.clientX,y:e.clientY,timer:setTimeout(single,320)};
+ });
+ function keyboard(e){
+  if(e.repeat||!mugenEffectsAllowed())return;
+  if(home?e.shiftKey&&e.key==='ArrowUp':e.key==='Enter'||e.key===' '){
+   e.preventDefault();cancel();play();
+  }
+ }
+ if(!home){
+  slot.tabIndex=0;
+  slot.setAttribute('role','button');
+  slot.setAttribute('aria-label','Иллюстрация Годзё. Активировать Шесть глаз.');
+ }
+ (home?hero:slot).addEventListener('keydown',keyboard);
 }
 function mugenHomeFace(item){
  const base=mugenDefaultMoods.find(m=>m.name===item.name);
@@ -1691,7 +1784,15 @@ function mugenDayArtwork(banner,phase,home=false,cache=null){
   let url=null;
   if(typeof Blob!=='undefined'&&blob instanceof Blob){try{url=URL.createObjectURL(blob)}catch{}}
   const release=()=>{if(url){URL.revokeObjectURL(url);url=null}};
-  img.onload=()=>{release();if(slot.isConnected){slot.append(img);banner.classList.add('has-day-art');if(!home&&key==='ovulation')mugenResonance(slot)}};
+  img.onload=()=>{
+   const bundled=!url;
+   release();
+   if(!slot.isConnected)return;
+   slot.append(img);
+   banner.classList.add('has-day-art');
+   if(!home&&key==='ovulation')mugenResonance(slot);
+   if(bundled&&key==='follicular')mugenSixEyes(banner,slot,img);
+  };
   img.onerror=()=>{const wasLocal=!!url;release();if(wasLocal&&slot.isConnected)img.src=fallback};
   img.src=url||fallback;
  };

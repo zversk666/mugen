@@ -31,6 +31,18 @@ async function checkToday(theme,today,expected,extra={}){
   for(const theme of [2,3,4,6])await checkToday(theme,'2026-12-'+date,file);
  await checkToday(2,'2026-12-09','sukuna',{entries:{'2026-12-09':{flow:'Средние'}}});
  await checkToday(2,'2026-12-04','gojo',{periodEnds:{'2026-12-01':'2026-12-03'}});
+ let bound=0;
+ const original=context.mugenSixEyes;
+ context.mugenSixEyes=()=>{bound++};
+ records.set('follicular',new Blob(['custom']));
+ await checkToday(0,'2026-12-09','blob:local-art');
+ assert.equal(bound,0);
+ records.delete('follicular');
+ await checkToday(0,'2026-12-09','gojo');
+ assert.equal(bound,1);
+ await checkToday(0,'2026-12-22','megumi');
+ assert.equal(bound,1);
+ context.mugenSixEyes=original;
  records.set('period',new Blob(['personal']));
  await checkToday(2,'2026-12-01','blob:local-art');
  records.clear();revoked.length=0;
