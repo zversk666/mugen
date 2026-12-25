@@ -23,7 +23,7 @@ async function offlineFetch(relative,mode='same-origin'){let response;listeners.
  await lifecycle('install');await lifecycle('activate');
  for(const file of ['assets/dogs.webp','assets/pool.webp','assets/shadows.svg','assets/roses.webp','assets/nails.webp','assets/resonance.svg','assets/itadori-eyes.webp','assets/lightning.webp','assets/fist.webp','assets/yuta-rika.webp','assets/love-domain.webp','assets/love-katana.webp'])assert.deepEqual(await offlineFetch(file),fs.readFileSync(path.join(root,file)));
  assert.deepEqual(await offlineFetch('assets/shrine.webp'),fs.readFileSync(path.join(root,'assets/shrine.webp')));
- assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v18.2']);
+ assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v18.3']);
  for(const [folder,names] of [['calendar',['sukuna','gojo','nobara','itadori']],['day-art',['sukuna','gojo','nobara','megumi']]])for(const name of names){
   const file='assets/'+folder+'/'+name+'.webp',response=await offlineFetch(file);
   assert(Buffer.isBuffer(response),file+' must be returned from cache');

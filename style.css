@@ -1263,3 +1263,47 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 .pattern-line+.pattern-line{margin-top:5px}
 .pattern-line b{color:var(--rim);font-variant-numeric:tabular-nums}
 .pattern-line small{grid-column:1/-1;color:var(--rim);font-size:13px}
+
+/* MUGEN 18.3 · Сравнение циклов */
+.stats-dashboard .stats-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}
+.stats-dashboard .stats-tabs .stats-option{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.stats-dashboard{--cycle-a:color-mix(in srgb,var(--accent) 78%,white);--cycle-b:#f9e6bb}
+.compare-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.compare-pickers label{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:600}
+.compare-pickers select{
+ min-width:0;width:100%;max-width:100%;box-sizing:border-box;min-height:44px;
+ font-size:16px;padding:4px 5px;color:inherit;background:#0d0a19a1;
+ border:1px solid color-mix(in srgb,currentColor 48%,transparent);border-radius:12px
+}
+.compare-result,.compare-readout{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.compare-table{border-collapse:collapse;table-layout:fixed;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.compare-table :is(td,th){border-bottom:1px solid #ffffff18;text-align:center;padding:9px 1px}
+.compare-table th:first-child{width:44%;font-weight:500;text-align:left}
+.compare-table tr:first-child th{font-weight:650}
+.compare-pickers label:first-child,.compare-table tr>:nth-child(2),.compare-symptom b:first-of-type,.compare-readout span:first-of-type{color:var(--cycle-a)}
+.compare-pickers label:last-child,.compare-table tr>:last-child,.compare-symptom b:last-child,.compare-readout span:last-child{color:var(--cycle-b)}
+.compare-fold{min-width:0;border-top:1px solid #ffffff25}
+.compare-fold summary{cursor:pointer;min-height:44px;box-sizing:border-box;padding:12px 0;font-weight:650}
+.compare-fold summary::marker{color:var(--accent)}
+.compare-fold .home-muted{font-size:13px;margin:9px 0;line-height:1.45}
+.compare-plot{display:flex;gap:2px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding:3px 0}
+.compare-plot:empty,.compare-readout:empty{display:none}
+.compare-day{
+ display:grid;flex:0 0 46px;min-width:0;gap:4px;justify-items:center;align-items:end;
+ padding:6px 3px;scroll-snap-align:start;border:1px solid transparent;border-radius:11px;
+ color:inherit;background:#ffffff06;font-size:13px;font-variant-numeric:tabular-nums
+}
+.compare-day[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.compare-day:focus-visible{outline:2px solid white;outline-offset:-3px}
+.compare-plot[data-mode=pain] .compare-day{grid-template-columns:1fr 1fr;grid-template-rows:84px auto}
+.compare-index{grid-column:1/-1}
+.compare-mark{display:grid;place-items:center;min-height:27px;color:var(--cycle-a)}
+.compare-mark:nth-child(2){color:var(--cycle-b)}
+.compare-plot[data-mode=pain] .compare-mark:empty{
+ min-height:0;height:calc(4px + var(--score)*8px);width:11px;
+ border-radius:5px 5px 2px 2px;background:linear-gradient(currentColor,color-mix(in srgb,currentColor 56%,transparent))
+}
+.compare-plot[data-mode=mood] .compare-day{grid-template-rows:30px 30px auto}
+.compare-readout{padding:10px 12px;border-radius:12px;background:#0002;gap:4px;font-size:14px;margin-top:8px}
+.compare-symptom{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;font-size:14px;align-items:center;padding:8px 0}
+.compare-symptom b{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
