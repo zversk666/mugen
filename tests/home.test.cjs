@@ -365,6 +365,25 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  const byClass=cls=>tree(screen).find(n=>n.className===cls);
  const byName=label=>tree(screen).find(n=>n.attrs?.['aria-label']===label);
  render();
+ const about=tree(screen).find(n=>n.className==='settings-fold'&&n.children[0].textContent==='О приложении');
+ assert(about&&!about.open);
+ const original=JSON.stringify(store);
+ about.open=true;about.ontoggle();
+ const contents=tree(about);
+ for(const title of ['История обновлений','Конфиденциальность','Благодарности']){
+  assert(contents.some(n=>n.tagName==='summary'&&n.textContent===title));
+ }
+ assert(contents.some(n=>n.textContent==='Версия 1.0.0'));
+ assert.equal(byClass('about-logo').src,'./icon.svg');
+ assert.equal(byClass('about-dedication').textContent,'Создано с любовью для тебя.');
+ assert(contents.some(n=>n.textContent==='Даже бесконечность имеет начало. ∞'));
+ assert(byName('Секрет логотипа MUGEN'));
+ assert(!contents.some(n=>n.tagName==='input'||n.tagName==='form'));
+ render();
+ const restored=tree(screen).find(n=>n.className==='settings-fold'&&n.children[0].textContent==='О приложении');
+ assert(restored.open);
+ restored.open=false;restored.ontoggle();
+ assert.equal(JSON.stringify(store),original);
  const gallery=byClass('theme-gallery');
  assert.equal(gallery.children[2].children[0].src,'./assets/day-art/nobara.webp');
  assert.equal(ctx.mugenAvatarURL('nobara'),'./assets/yuta-rika.webp');

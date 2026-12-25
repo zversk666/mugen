@@ -30,6 +30,7 @@ const accountMessages=new Map([
  ['#account-session','Не удалось сохранить сеанс на сервере MUGEN.']
 ]);
 const settingIcons={
+ 'О приложении':'M12 12C8 6 2 6 2 12S8 18 12 12 22 6 22 12 16 18 12 12Z',
  'Коллекция техник':'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z',
  'Способы входа':'M14 12a5 5 0 1 0-3-3L3 17v4h4v-3h3v-3z M17 7h.1',
  'Синхронизация и безопасность':'M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M8 12l3 3 5-6',
@@ -310,6 +311,45 @@ function mugenProfile(root,id,provider){
  root.append(card,edit,account);
  return sync;
 }
+const mugenVersion='1.0.0';
+function mugenAbout(section){
+ const hero=mugenNode('div','about-hero');
+ const logo=mugenNode('img','about-logo');
+ logo.src='./icon.svg';logo.alt='';logo.width=64;logo.height=64;
+ const name=mugenNode('div','about-name','MUGEN');
+ name.append(mugenNode('small','','Версия '+mugenVersion));
+ const dedication=mugenNode('p','about-dedication','Создано с любовью для тебя.');
+ dedication.append(mugenNode('br'),mugenNode('span','','Даже бесконечность имеет начало. ∞'));
+ const secret=mugenNode('details','about-secret');
+ const trigger=mugenNode('summary');
+ trigger.setAttribute('aria-label','Секрет логотипа MUGEN');
+ trigger.append(logo);
+ secret.append(trigger,mugenNode('p','','Расширение территории «Только мы вдвоём» ♡'));
+ const plain=mugenNode('img','about-plain');
+ plain.src=logo.src;plain.alt='';plain.width=64;plain.height=64;
+ hero.append(secret,plain,name,dedication);
+ section.append(hero,mugenNode('p','about-intro','Личный календарь цикла. Здесь можно отмечать самочувствие, вести дневник и замечать, как меняются ощущения от месяца к месяцу.'));
+ function info(title,items){
+  const list=mugenNode('dl','about-list');
+  for(const [label,text] of items)list.append(mugenNode('dt','',label),mugenNode('dd','',text));
+  section.append(mugenFold(title,list));
+ }
+ info('История обновлений',[
+  ['Версия '+mugenVersion,'Календарь, дневник и статистика в одном приложении. Добавили этот раздел и упростили навигацию. Повторное нажатие на текущую вкладку возвращает к началу экрана и сохраняет открытую форму.'],
+  ['Защита записей','Если запись уже изменили в другой вкладке, MUGEN остановит сохранение или удаление устаревшей версии.'],
+  ['Загрузка и анимации','Уменьшили число запросов при запуске. Когда приложение свёрнуто, фоновые эффекты приостанавливаются.']
+ ]);
+ info('Конфиденциальность',[
+  ['На устройстве','Дневник хранится в этом браузере или в приложении на экране «Домой». Очистка данных сайта может удалить записи. Заранее сохрани зашифрованный файл в разделе «Резервные копии».'],
+  ['Аккаунт','При входе сервер хранит идентификатор аккаунта у сервиса входа и сведения о сеансах. Для переноса дневника включи синхронизацию отдельно.'],
+  ['Синхронизация','Перед отправкой MUGEN шифрует дневник на устройстве. Сервер хранит зашифрованную копию и до девяти предыдущих версий. Сохрани ключ восстановления отдельно. На доверенном устройстве ключ остаётся в этом браузере до выхода или удаления ключа.'],
+  ['Уведомления','Если включить уведомления, сервер получит адрес подписки и расписание. Текст формируется на устройстве и может быть виден на заблокированном экране.']
+ ]);
+ info('Благодарности',[
+  ['Тебе','Спасибо, что рассказала, какого приложения тебе не хватало. С этого разговора начался MUGEN.'],
+  ['Вдохновение','Мир «Магической битвы» Гэгэ Акутами. MUGEN — неофициальный фанатский проект.']
+ ]);
+}
 function mugenSettings(card){
  card.className='home-dashboard today-dashboard settings-dashboard';
  const access=mugenNode('div','settings-stack'),extras=mugenNode('div','settings-stack');
@@ -344,7 +384,7 @@ function mugenSettings(card){
    group('Настроения',mugenMoodSettings),
    group('Категории',mugenCategorySettings))),
   group('Резервные копии',backupPanel),sessions);
- card.append(access,appearance,extras);
+ card.append(access,appearance,extras,group('О приложении',mugenAbout));
 }
 const openSettings=new Set(['Оформление']);
 function mugenSessions(actions,accountId){
@@ -549,7 +589,7 @@ function mugenCloudAccountPanel(root,sessions,footer){
   }finally{retry.disabled=false}
  }
  panel.append(actions);
- (footer||panel).append(retry,mugenNode('small','home-muted','MUGEN 17.0 · Cloudflare'));
+ (footer||panel).append(retry,mugenNode('small','home-muted','MUGEN '+mugenVersion+' · Cloudflare'));
  if(footer)panel.append(footer);
  root.append(panel);check(result);
  panel.refreshSession=()=>check();

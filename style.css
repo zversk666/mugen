@@ -1648,3 +1648,25 @@ body:has(.domain-scene[open]){overflow:hidden}
 :root[data-paused] *::before, :root[data-paused] *::after{
  animation-play-state:paused!important
 }
+
+/* MUGEN 1.0 · О приложении */
+.about-hero{
+ display:grid;justify-items:center;gap:12px;padding:22px 10px 20px;
+ border:1px solid var(--settings-line);border-radius:16px;text-align:center;
+ background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--glow) 34%,transparent),transparent 74%),var(--base)
+}
+.about-name{font-size:20px;font-weight:700;letter-spacing:.24em;text-indent:.24em}
+.about-name small{display:block;margin-top:5px;font:500 13px/1.4 system-ui;letter-spacing:normal;text-indent:0}
+.about-secret{min-width:0;max-width:100%}
+.about-secret summary{width:64px;margin:auto;cursor:pointer;list-style:none;border-radius:14px}
+.about-secret summary::-webkit-details-marker{display:none}
+.about-logo,.about-plain{display:block;margin:auto;border-radius:14px}
+.about-plain,:root[data-easter=false] .about-secret{display:none}
+:root[data-easter=false] .about-plain{display:block}
+.about-secret[open] summary{outline:1px solid var(--accent);outline-offset:3px}
+.about-secret p{margin:12px 0 0;color:var(--accent);font-size:14px}
+.about-hero .about-dedication{margin:0;padding-top:12px;border-top:1px solid var(--settings-line);font-size:16px;line-height:1.55;color:inherit}
+.about-dedication span{font-size:14px;color:var(--accent)}
+.about-intro,.about-list{margin:4px 0 8px;line-height:1.5;font-size:14px;color:#d4cce1;overflow-wrap:anywhere}
+.about-list dt{font-weight:650;color:var(--accent)}
+.about-list dd{margin:3px 0 14px}
