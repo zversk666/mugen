@@ -31,7 +31,7 @@ const real=globalThis.fetch;
 let sent=0,code=201,auth;
 globalThis.fetch=async(url,options)=>{
  assert.equal(url,endpoint);assert.equal(options.body.length,0);
- assert.equal(options.redirect,'error');
+ assert.equal(options.redirect,'manual');
  const header=options.headers.Authorization;
  if(auth)assert.equal(header,auth);
  auth=header;
@@ -72,6 +72,18 @@ const otherEndpoint=endpoint+'old';
 assert.equal((await api('POST',{endpoint:otherEndpoint})).status,409);
 assert.equal(row().test_after,0);
 const resetLimit=()=>sqlite.prepare('UPDATE push_devices SET test_after=0').run();
+// Workers must never follow a redirect with the VAPID header or drop the subscription.
+const attempts=[];
+globalThis.fetch=async(url,options)=>{
+ attempts.push([url,options.redirect]);
+ return new Response(null,{status:307,headers:{Location:'https://example.org/other'}});
+};
+const redirected=await api('POST',{endpoint});
+assert.equal(redirected.status,502);
+assert.deepEqual(await redirected.json(),{error:'delivery',appleStatus:307});
+assert.deepEqual(attempts,[[endpoint,'manual']]);
+assert.equal(row().endpoint,endpoint);
+resetLimit();
 globalThis.fetch=async()=>Response.json({reason:'BadJwtToken',extra:endpoint},{status:403});
 const denied=await api('POST',{endpoint});
 assert.equal(denied.status,502);
