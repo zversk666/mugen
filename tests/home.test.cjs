@@ -41,7 +41,12 @@ for(const theme of [0,1,2,3,4,5,6]){
  vm.runInContext('show(0)',ctx);
  assert.equal(homeNode('home-day').textContent,'—');
  assert(!tree(screen).some(n=>n.textContent==='Возможная овуляция'));
- assert(homeNode(theme<4?'day-art-slot':'today-symbol'));
+ assert(homeNode('today-symbol'));
+ assert(!homeNode('day-art-slot'));
+ store={...beforeQuick,theme,lastStart:dateKey};
+ vm.runInContext('show(0)',ctx);
+ assert(homeNode('day-art-slot'));
+ assert.equal(homeNode('home-day').textContent,'1');
 }
 store={...beforeQuick,dayArtEnabled:false,lastStart:'2026-10-01'};
 vm.runInContext('show(0)',ctx);

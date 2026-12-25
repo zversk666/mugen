@@ -502,10 +502,31 @@ function mugenUpcoming(data,today,cycle){
  panel.append(mugenNode('p','home-disclaimer','Даты приблизительные. Не используй прогноз для контрацепции.'));
  return panel;
 }
-function mugenHomeArt(hero,data){
+// The dashboard and calendar use the same recorded days and forecast window.
+function mugenDayInfo(data,today){
+ const entries=mugenEntries(data),starts=mugenStarts(data,today);
+ const forecast=mugenForecast(data,today),last=mugenOrdinal(data.lastStart);
+ return function info(key){
+  const e=entries[key]||{},n=mugenOrdinal(key);
+  const prior=starts.filter(s=>s<=key).pop();
+  const end=prior?mugenPeriodEnd(data,prior,today):null;
+  const actual=prior===key||e.periodStart===true||(e.flow&&e.flow!=='Нет')||(end!==null&&n<=end);
+  const logged=!!e.updatedAt;
+  if(actual)return {actual,logged,phase:'period'};
+  let phase=mugenCycle(prior?{...data,lastStart:prior}:data,key).phase;
+  if(key>=today&&phase==='overdue'&&last!==null&&Number.isInteger(forecast.length)&&forecast.length>0){
+   const next=last+forecast.length;
+   if(n>=next&&n<next+forecast.length){
+    phase=mugenCycle({...data,forecastMode:'manual',cycleLength:forecast.length,periodLength:forecast.period,lastStart:mugenDate(next)},key).phase;
+   }
+  }
+  return {actual,logged,phase};
+ };
+}
+function mugenHomeArt(hero,data,today){
  if(data.dayArtEnabled===false)return;
- const key=['follicular','period','luteal','ovulation'][data.theme??0];
- if(key){mugenDayArtwork(hero,key,true);return}
+ const {phase}=mugenDayInfo(data,today)(today);
+ if(mugenArtFiles[mugenArtKey(phase)]){mugenDayArtwork(hero,phase,true);return}
  const symbol=mugenNode('span','today-symbol',data.theme===6?'愛':'∞');
  symbol.setAttribute('aria-hidden','true');
  if(data.theme===4)symbol.replaceChildren(calendarIcon('log','today-fist'));
@@ -516,7 +537,7 @@ function renderMugenHome(root){
   root.classList.add('home-dashboard','today-dashboard');root.style.setProperty('--phase',data.themeMode==='fixed'?'var(--accent)':phase[2]);
   const top=mugenNode('details','card today-cycle');
   const hero=mugenNode('summary','today-hero');
-  mugenHomeArt(hero,data);
+  mugenHomeArt(hero,data,today);
   const ring=mugenNode('span','home-orbit');
   ring.style.setProperty('--today-angle',cycle.progress/100+'turn');
   if(!cycle.progress)ring.classList.add('today-unknown');
@@ -613,7 +634,7 @@ function homeMessage(message,error=false){const e=mugenNode('p','home-feedback'+
 
 let calendarMonth=null,calendarSelected=null;
 function renderMugenCalendar(root){
- const today=mugenDay(),data=storage.read()||{},entries=mugenEntries(data);
+ const today=mugenDay(),data=storage.read()||{};
  root.className='home-dashboard';root.style.setProperty('--phase','var(--accent)');
  if(!calendarMonth)calendarMonth=today.slice(0,7);
  const first=mugenOrdinal(calendarMonth+'-01'),date=new Date(first*86400000),year=date.getUTCFullYear(),month=date.getUTCMonth();
@@ -623,10 +644,7 @@ function renderMugenCalendar(root){
  const grid=mugenNode('div','calendar-grid');for(const day of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'])grid.append(mugenNode('span','calendar-weekday',day));
  const offset=(date.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
  for(let i=0;i<offset;i++)grid.append(mugenNode('span'));
- const starts=new Set(mugenStarts(data,today));
- function info(key){const e=entries[key]||{},n=mugenOrdinal(key),prior=[...starts].filter(s=>s<=key).sort().pop(),end=prior?mugenPeriodEnd(data,prior,today):null,actual=starts.has(key)||e.periodStart===true||(e.flow&&e.flow!=='Нет')||(end!==null&&n<=end),logged=!!e.updatedAt;let phase=mugenCycle(prior?{...data,lastStart:prior}:data,key).phase;
- const forecast=mugenForecast(data,today);if(key>=today&&phase==='overdue'&&mugenOrdinal(data.lastStart)!==null&&Number.isInteger(forecast.length)&&forecast.length>0){const next=mugenOrdinal(data.lastStart)+forecast.length;if(mugenOrdinal(key)>=next&&mugenOrdinal(key)<next+forecast.length)phase=mugenCycle({...data,forecastMode:'manual',cycleLength:forecast.length,periodLength:forecast.period,lastStart:mugenDate(next)},key).phase;}
- if(actual)phase='period';return {actual,logged,phase};}
+ const info=mugenDayInfo(data,today);
  for(let i=1;i<=days;i++){const key=mugenDate(first+i-1),v=info(key),forecast=!v.actual&&['start','period','follicular','ovulation','luteal'].includes(v.phase);const btn=mugenButton(String(i),()=>{calendarSelected=key;show(1)},'calendar-day'+(v.actual||v.logged?' actual':forecast?' forecast':'')+(key===today?' today':'')+(key===calendarSelected?' selected':''));btn.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);btn.setAttribute('aria-label',mugenPretty(key)+(v.actual?', отметка менструации':forecast?', прогноз: '+mugenPhaseInfo[v.phase][0]:'')+(v.logged?', есть запись':''));if(v.actual||forecast)btn.append(calendarIcon(v.phase,'calendar-mark'));if(v.logged)btn.append(calendarIcon('log','calendar-log'));grid.append(btn);}
  panel.append(grid,mugenNode('p','home-disclaimer','Сплошной контур — сохранённые отметки; пунктир — прогноз. Кулак — запись. Фазы приблизительны.'),mugenButton('Сегодня',()=>{calendarMonth=today.slice(0,7);calendarSelected=today;show(1)}));root.append(panel);
  if(calendarSelected){const key=calendarSelected,v=info(key),dialog=mugenNode('dialog','day-dialog'),detail=mugenNode('section','day-sheet'),head=mugenNode('div','day-sheet-head');dialog.setAttribute('aria-label','Карточка дня '+mugenPretty(key));const close=()=>{calendarSelected=null;dialog.close();show(1)};head.append(mugenNode('h2','',mugenPretty(key)),mugenButton('×',close,'day-close'));detail.append(head);const banner=mugenNode('div','day-banner');banner.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);banner.append(calendarIcon(v.phase,'calendar-mark'),mugenNode('p','',v.actual?'Отмечена менструация':mugenPhaseInfo[v.phase][0]));detail.append(banner);mugenDayArtwork(banner,v.phase);if(key<=today){renderMugenDiary(detail,key,()=>{calendarSelected=null;dialog.close();show(1);homeMessage('Запись сохранена.')});}else detail.append(mugenNode('p','','Будущая дата — только прогноз.'));detail.append(mugenButton('Закрыть карточку',close));dialog.append(detail);root.append(dialog);dialog.addEventListener('cancel',e=>{e.preventDefault();close()});dialog.addEventListener('click',e=>{if(e.target===dialog)close()});root.mugenOpenDialog=()=>{if(dialog.isConnected&&!dialog.open)dialog.showModal()};}

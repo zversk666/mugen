@@ -15,7 +15,25 @@ const context=vm.createContext({document:{createElement:t=>new Node(t)},Blob,URL
 vm.runInContext(source+'\nmugenArtAccess=access;',context);
 const make=phase=>{const banner=new Node('div');context.banner=banner;context.phase=phase;vm.runInContext('mugenDayArtwork(banner,phase)',context);return banner};
 async function check(phase,expected){const banner=make(phase);await settle();const img=pending.shift();assert.equal(img.src,expected);img.onload();assert.equal(banner.children[0].children[0],img);assert(banner.classes.has('has-day-art'));return banner}
+async function checkToday(theme,today,expected,extra={}){
+ data={theme,lastStart:'2026-12-01',cycleLength:28,periodLength:5,...extra};
+ context.hero=new Node('summary');context.today=today;
+ vm.runInContext('mugenHomeArt(hero,storage.read(),today)',context);
+ await settle();
+ const image=pending.shift();
+ assert.equal(image.src,expected.startsWith('blob:')?expected:'./assets/day-art/'+expected+'.webp');
+ image.onload();
+ assert(context.hero.classes.has('has-day-art'));
+}
 (async()=>{
+ for(let theme=0;theme<7;theme++)await checkToday(theme,'2026-12-25','sukuna',{lastStart:'2026-12-25'});
+ for(const [date,file] of [['03','sukuna'],['09','gojo'],['15','nobara'],['22','megumi']])
+  await checkToday(2,'2026-12-'+date,file);
+ await checkToday(2,'2026-12-09','sukuna',{entries:{'2026-12-09':{flow:'Средние'}}});
+ await checkToday(2,'2026-12-04','gojo',{periodEnds:{'2026-12-01':'2026-12-03'}});
+ records.set('period',new Blob(['personal']));
+ await checkToday(2,'2026-12-01','blob:local-art');
+ records.clear();revoked.length=0;
  for(const [phase,file] of [['start','sukuna'],['period','sukuna'],['follicular','gojo'],['ovulation','nobara'],['luteal','megumi']])await check(phase,'./assets/day-art/'+file+'.webp');
  records.set('period',new Blob(['local'],{type:'image/webp'}));await check('start','blob:local-art');assert.deepEqual(revoked,['blob:local-art']);
  const broken=make('period');await settle();let img=pending.shift();img.onerror();assert.equal(img.src,'./assets/day-art/sukuna.webp');assert.equal(pending.shift(),img);img.onload();assert(broken.classes.has('has-day-art'));assert.equal(revoked.length,2);

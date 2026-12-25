@@ -335,7 +335,7 @@ function mugenCloudAccountPanel(root){
    status.textContent=logout?'Не удалось подтвердить выход. Проверь подключение.':'Сервер недоступен. Дневник работает локально.';
   }finally{retry.disabled=false}
  }
- panel.append(actions,retry,mugenNode('small','home-muted','MUGEN 16.3 · Cloudflare'));root.append(panel);check(result);
+ panel.append(actions,retry,mugenNode('small','home-muted','MUGEN 16.3.1 · Cloudflare'));root.append(panel);check(result);
  panel.refreshSession=()=>check();
 }
 function apply(){const [,a,g,b]=themes[selected];for(const [k,v] of [['accent',a],['glow',g],['base',b]])document.documentElement.style.setProperty('--'+k,v);document.querySelector('meta[name=theme-color]').content=b;mugenApplyAppearance()}apply();function themePanel(card){const h=document.createElement('h2');h.textContent='Оформление';card.append(h);const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',String(i===selected));const sw=document.createElement('span');sw.className='swatch';sw.style.background=color;b.append(sw,document.createTextNode(name));b.onclick=()=>{selected=i;apply();const ok=storage.write({...storage.read(),theme:i});show(4);if(!ok){const msg=document.createElement('p');msg.textContent='Не удалось сохранить тему на устройстве.';screen.append(msg)}};list.append(b)});card.append(list)}let mugenPage=0,mugenEditing=false;
