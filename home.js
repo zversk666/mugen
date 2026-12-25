@@ -429,6 +429,7 @@ const mugenTechniques=[
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
  {id:'chimera',name:'Расширение территории · Сад химерных теней',who:'Мэгуми',description:'Дважды коснись стандартного портрета Мэгуми на главной или в календаре. Коснись экрана, чтобы закрыть ролик.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
+ {id:'rika',name:'Призыв Рики',who:'Юта',description:'Дважды коснись стандартного портрета Юты на главной или в календаре. Коснись экрана, чтобы закрыть ролик.'},
  {id:'copy',name:'Копирование',who:'Юта',description:'Коснись иллюстрации Юты в карточке дня. По обе стороны от портрета появятся две катаны.'},
  {id:'flash',name:'Чёрная вспышка',who:'Итадори',description:'От точки удара расходятся чёрные молнии.'},
  {id:'love',name:'Истинная взаимная любовь',who:'Юта',description:'На мгновение открывается территория Юты.'}
@@ -458,6 +459,7 @@ function mugenTechniquePanel(section){
  section.append(count,meter);
  if(found.length<mugenTechniques.length){
   section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
+  if(!mugenDiscovered('rika'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Юты на главной или в календаре. С клавиатуры нажми Shift + ←.'));
   if(!mugenDiscovered('copy'))section.append(mugenNode('p','home-muted','В календаре открой карточку дня возможной овуляции и коснись стандартной иллюстрации Юты.'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
   if(!mugenDiscovered('six-eyes'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Годзё на главной или в календаре. На главной также работает Shift + ↑.'));
@@ -828,7 +830,9 @@ function mugenDomainVideo(hero,id,src,title){
  function allowed(){
   return hero.isConnected&&!document.hidden&&!document.body.dataset.curtain&&mugenEffectsAllowed();
  }
- if(!allowed()||document.querySelector('dialog[open]'))return;
+ const card=hero.closest?.('dialog.day-dialog[open]');
+ const modal=document.querySelector('dialog[open]');
+ if(!allowed()||(modal&&modal!==card)||(card&&document.querySelector('dialog.domain-scene[open]')))return;
  const scene=mugenNode('dialog','domain-scene');
  scene.setAttribute('aria-label',title+'. Коснись экрана, чтобы закрыть');
  const video=mugenNode('video','domain-video');
@@ -848,7 +852,7 @@ function mugenDomainVideo(hero,id,src,title){
   if(scene.open)scene.close();
   scene.remove();
   // Keep the entire clip unobstructed, including the final hand sign.
-  if(started)mugenDiscover(mugenTechniques.find(t=>t.id===id));
+  if(started)mugenDiscover(mugenTechniques.find(t=>t.id===id),card||screen);
  }
  function hide(){if(document.hidden)finish()}
  // Releasing the logo after the two-second hold must not skip the video.
@@ -908,7 +912,7 @@ function mugenSixEyes(hero,slot,img){
  }
  mugenPortraitDoubleTap(hero,slot,img,home,play,'ArrowUp','Иллюстрация Годзё. Активировать Шесть глаз.');
 }
-function mugenPortraitDoubleTap(hero,slot,img,home,play,key,calendarLabel){
+function mugenPortraitDoubleTap(hero,slot,img,home,play,key,calendarLabel,onSingle){
  let pending=null;
  function cancel(){
   if(pending)clearTimeout(pending.timer);
@@ -916,6 +920,7 @@ function mugenPortraitDoubleTap(hero,slot,img,home,play,key,calendarLabel){
  }
  function single(){
   cancel();
+  if(onSingle)return onSingle();
   if(home&&hero.isConnected)hero.parentElement.open=!hero.parentElement.open;
  }
  hero.addEventListener('pointercancel',cancel);
@@ -923,7 +928,7 @@ function mugenPortraitDoubleTap(hero,slot,img,home,play,key,calendarLabel){
   if(pending&&e.buttons&&Math.hypot(e.clientX-pending.x,e.clientY-pending.y)>30)cancel();
  });
  hero.addEventListener('click',e=>{
-  if(!home&&!e.detail&&slot.contains(e.target)){cancel();play();return}
+  if(!home&&!e.detail&&slot.contains(e.target)){cancel();(onSingle||play)();return}
   const bounds=img.getBoundingClientRect();
   if(e.defaultPrevented||!e.detail||e.target.closest('.home-orbit,.today-next,button')||
      e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom||
@@ -937,7 +942,10 @@ function mugenPortraitDoubleTap(hero,slot,img,home,play,key,calendarLabel){
  });
  function keyboard(e){
   if(e.repeat||!mugenEffectsAllowed())return;
-  if(home?e.shiftKey&&e.key===key:e.key==='Enter'||e.key===' '){
+  if(!home&&onSingle&&(e.key==='Enter'||e.key===' ')){
+   e.preventDefault();cancel();onSingle();return;
+  }
+  if((home||onSingle)?e.shiftKey&&e.key===key:e.key==='Enter'||e.key===' '){
    e.preventDefault();cancel();play();
   }
  }
@@ -1955,10 +1963,12 @@ function mugenHammerEffect(){
  effect.append(svg);
  return effect;
 }
-function mugenYutaCopy(slot){
+function mugenYutaCopy(slot,hero,img){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof slot.addEventListener!=='function')return;
  if(!mugenEffectsAllowed())return;
- slot.tabIndex=0;slot.setAttribute('role','button');slot.setAttribute('aria-label','Иллюстрация Юты. Активировать Копирование.');
+ const home=hero.classList?.contains?.('today-hero');
+ if(!home&&!hero.classList?.contains?.('calendar-hero')&&!hero.classList?.contains?.('day-banner'))return;
+ hero.dataset.rika='ready';
  let active=false;
  function play(){
   if(active||!slot.isConnected||!mugenEffectsAllowed())return;
@@ -1969,7 +1979,8 @@ function mugenYutaCopy(slot){
   mugenDiscover(mugenTechniques.find(t=>t.id==='copy'),slot.closest?.('dialog')||screen);
   setTimeout(()=>{effect.remove();active=false},1200);
  }
- slot.addEventListener('click',play);slot.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();play()}});
+ const summon=()=>mugenDomainVideo(hero,'rika','./assets/yuta-rika.mp4','Призыв Рики');
+ mugenPortraitDoubleTap(hero,slot,img,home,summon,'ArrowLeft','Иллюстрация Юты. Копирование. Shift + стрелка влево — Призыв Рики.',play);
 }
 function mugenDayArtwork(banner,phase,home=false,cache=null){
  const key=mugenArtKey(phase),file=mugenArtFiles[key];
@@ -1988,7 +1999,7 @@ function mugenDayArtwork(banner,phase,home=false,cache=null){
    if(!slot.isConnected)return;
    slot.append(img);
    banner.classList.add('has-day-art');
-   if(bundled&&key==='ovulation'&&(!home||banner.classList?.contains?.('calendar-hero')))mugenYutaCopy(slot);
+   if(bundled&&key==='ovulation')mugenYutaCopy(slot,banner,img);
    if(bundled&&key==='period'){
     mugenDismantle(banner,img);
     mugenSukunaGaze(banner,slot,img);
