@@ -95,14 +95,14 @@ export function oauth(config) {
       const extra = config.exchange(env, env.MUGEN_ORIGIN + callback, params, state);
       if (!extra) return failed('device');
       const token = await provider(config.token, {
-        method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded', Accept:'application/json'},
+        method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded', Accept:'application/json', ...config.tokenHeaders?.(env)},
         body:new URLSearchParams({grant_type:'authorization_code', client_id:config.clientId(env),
           code, code_verifier:verifier, ...extra}).toString()
       }, true);
       stage='profile';
       let subject;
       if (config.tokenSubject) {
-        subject = config.tokenSubject(token, state);
+        subject = await config.tokenSubject(token, state, env, provider);
       } else {
         const profile = await provider(config.userInfo, {
           headers:{Authorization:config.scheme + ' ' + token.access_token}
