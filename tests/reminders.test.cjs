@@ -89,6 +89,7 @@ async function event(name){
  assert(!posted[1].body.includes('private'));
  assert.deepEqual(cache,{});
  await event('push');assert.equal(notify.body,'У тебя напоминание');
+ assert.equal(notify.icon,'./gojo-192.png');
  const toggle=find('Гибридный режим · Реплики персонажей');
  const checkbox=tree(root).find(item=>item.children?.includes(toggle)).children[0];
  checkbox.checked=true;checkbox.onchange();
