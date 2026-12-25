@@ -424,8 +424,9 @@ function mugenCycleRing(ring){
  const shadows=root.dataset.shadows==='on';
  const resonance=root.dataset.resonance==='on';
  const flash=root.dataset.flash==='on';
+ const love=root.dataset.love==='on';
  let timer=null,origin=null,active=false;
- const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows||resonance||flash)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+ const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows||resonance||flash||love)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
  const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
  function play(){
   cancel();
@@ -443,10 +444,10 @@ function mugenCycleRing(ring){
    setTimeout(()=>{hammer.remove();active=false},1050);
    return;
   }
-  const effect=mugenNode('span',shadows?'shadow-garden':shrine?'shrine-domain':'hollow-purple');
+  const effect=mugenNode('span',love?'love-domain':shadows?'shadow-garden':shrine?'shrine-domain':'hollow-purple');
   effect.setAttribute('aria-hidden','true');
   effect.dataset.level=storage.read()?.appearance?.motion||'normal';
-  if(!shrine&&!shadows){
+  if(!shrine&&!shadows&&!love){
    for(const cls of ['purple-blue','purple-red','purple-core','purple-wave'])effect.append(mugenNode('span',cls));
   }
   ring.append(effect);
@@ -457,7 +458,7 @@ function mugenCycleRing(ring){
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
  ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
  ring.addEventListener('click',e=>{if(active)e.preventDefault()});
- ring.title=flash?'Удерживай для Чёрной вспышки':resonance?'Удерживай для Резонанса':shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
+ ring.title=love?'Удерживай для раскрытия территории «Истинная взаимная любовь»':flash?'Удерживай для Чёрной вспышки':resonance?'Удерживай для Резонанса':shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
  ring.mugenEffect=e=>{if(allowed()){e.preventDefault();play()}};
 }
 function mugenHomeFace(item){
@@ -558,6 +559,13 @@ function mugenHomeArt(hero,data,today){
  if(mugenArtFiles[mugenArtKey(phase)]){mugenDayArtwork(hero,phase,true);return}
  const symbol=mugenNode('span','today-symbol',data.theme===6?'愛':'∞');
  symbol.setAttribute('aria-hidden','true');
+ if(data.theme===6){
+  const blade=mugenNode('img','today-katana');
+  blade.alt='';blade.decoding='async';
+  blade.onerror=()=>symbol.replaceChildren('愛');
+  blade.src='./assets/love-katana.webp';
+  symbol.replaceChildren(blade);
+ }
  if(data.theme===4){
   const fist=mugenNode('img','today-fist');
   fist.alt='';fist.decoding='async';
