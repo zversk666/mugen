@@ -21,9 +21,9 @@ async function lifecycle(name){let result;listeners[name]({waitUntil:p=>{result=
 async function offlineFetch(relative,mode='same-origin'){let response;listeners.fetch({request:{url:key(relative),method:'GET',mode},respondWith:p=>{response=p}});return response;}
 (async()=>{
  await lifecycle('install');await lifecycle('activate');
- for(const file of ['assets/unlimited-void.webp','assets/dogs.webp','assets/pool.webp','assets/shadows.svg','assets/roses.webp','assets/nails.webp','assets/resonance.svg','assets/itadori-eyes.webp','assets/lightning.webp','assets/fist.webp','assets/yuta-rika.webp','assets/love-domain.webp','assets/love-katana.webp'])assert.deepEqual(await offlineFetch(file),fs.readFileSync(path.join(root,file)));
+ for(const file of ['assets/malevolent-shrine.webp','assets/sukuna-sign.mp4','assets/unlimited-void.webp','assets/dogs.webp','assets/pool.webp','assets/shadows.svg','assets/roses.webp','assets/nails.webp','assets/resonance.svg','assets/itadori-eyes.webp','assets/lightning.webp','assets/fist.webp','assets/yuta-rika.webp','assets/love-domain.webp','assets/love-katana.webp'])assert.deepEqual(await offlineFetch(file),fs.readFileSync(path.join(root,file)));
  assert.deepEqual(await offlineFetch('assets/shrine.webp'),fs.readFileSync(path.join(root,'assets/shrine.webp')));
- assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v19.6']);
+ assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v19.7']);
  for(const [folder,names] of [['calendar',['sukuna','gojo','itadori']],['day-art',['sukuna','gojo','nobara','megumi']]])for(const name of names){
   const file='assets/'+folder+'/'+name+'.webp',response=await offlineFetch(file);
   assert(Buffer.isBuffer(response),file+' must be returned from cache');
