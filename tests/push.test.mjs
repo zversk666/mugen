@@ -87,5 +87,48 @@ resetLimit();
 globalThis.fetch=async()=>new Response(null,{status:410});
 assert.equal((await api('POST',{endpoint})).status,410);
 assert(!row());
+// Inject faults only in the in-memory fixture, with no real push endpoints.
+await api('PUT',input);
+const prepare=DB.prepare;
+let delivered=0;
+globalThis.fetch=async(url,options)=>{
+ assert.equal(url,endpoint);
+ assert.match(options.headers.Authorization,/^vapid t=.+, k=.+$/);
+ delivered++;
+ return new Response(null,{status:201});
+};
+for(const [sql,stage] of [['SELECT endpoint,version','READ'],['UPDATE push_devices SET test_after','LIMIT'],['SELECT signing,public','KEYS'],['SELECT jwt','AUTH']]){
+ resetLimit();
+ DB.prepare=query=>{
+  if(query.startsWith(sql))throw Error('private '+endpoint);
+  return prepare.call(DB,query);
+ };
+ const failure=await api('POST',{endpoint});
+ assert.equal(failure.status,503);
+ assert.deepEqual(await failure.json(),{error:'push_unavailable',stage});
+ assert.equal(delivered,0);
+ DB.prepare=prepare;
+}
+sqlite.exec('DELETE FROM push_auth');
+const saved=sqlite.prepare('SELECT signing FROM push_keys').get().signing;
+sqlite.prepare('UPDATE push_keys SET signing=?').run('bad-key');
+resetLimit();
+assert.deepEqual(await (await api('POST',{endpoint})).json(),{error:'push_unavailable',stage:'IMPORT'});
+assert.equal(delivered,0);
+sqlite.prepare('UPDATE push_keys SET signing=?').run(saved);
+let writes=0;
+DB.prepare=query=>{
+ if(query.startsWith('INSERT INTO push_auth')){writes++;throw Error('cache write failed')}
+ return prepare.call(DB,query);
+};
+for(let i=0;i<2;i++){
+ resetLimit();
+ assert.equal((await api('POST',{endpoint})).status,200);
+}
+assert.equal(writes,1);
+assert.equal(delivered,2);
+assert.equal(row().endpoint,endpoint);
+assert.equal(sqlite.prepare('SELECT signing FROM push_keys').get().signing,saved);
+DB.prepare=prepare;
 globalThis.fetch=real;
 console.log('PASS: Web Push opt-in, Apple endpoint validation, VAPID, retries, expiry, scheduling and disable');

@@ -261,7 +261,19 @@ const mugenReminders=(()=>{
    }finally{channel.port1.close()}
   }
   function deliveryError(e){
-   const {error,appleStatus,reason}=e.info||{};
+   const {error,appleStatus,reason,stage}=e.info||{};
+   if(e.message==='503'){
+    const steps={
+     DEVICE:'Не удалось проверить устройство.',DB:'База уведомлений недоступна.',
+     READ:'Не удалось прочитать подписку.',SAVE:'Не удалось сохранить подписку.',
+     LIMIT:'Не удалось проверить лимит отправки.',KEYS:'Сервер не смог загрузить ключ уведомлений.',
+     AUTH:'Не удалось прочитать кэш авторизации.',IMPORT:'Сервер не смог открыть ключ уведомлений.',
+     SIGN:'Не удалось подписать запрос для Apple.',CLEANUP:'Не удалось удалить устаревшую подписку.',
+     WORKER:'Сбой при обработке запроса.'
+    };
+    const code=error==='push_unavailable'&&Object.hasOwn(steps,stage)?stage:'API';
+    return 'MUGEN 503 · '+code+'. '+(steps[code]||'Сервис уведомлений недоступен.')+' Передай этот код разработчику.';
+   }
    if(e.message==='410')return 'Подписка iPhone устарела (410). Отключи уведомления в MUGEN и включи их заново.';
    if(error==='timeout')return 'Сервер MUGEN не дождался ответа Apple (504). Повтори через минуту.';
    if(error==='unreachable')return 'Сервер MUGEN не смог связаться с Apple (502). Повтори через минуту.';
@@ -278,8 +290,7 @@ const mugenReminders=(()=>{
     403:'Проверка адреса приложения не пройдена (403). Открой MUGEN с экрана «Домой».',
     404:'Подписка не найдена на сервере (404). Сохрани уведомления заново.',
     409:'Подписка изменилась (409). Открой настройки уведомлений заново.',
-    429:'Подожди минуту перед повтором.',
-    503:'Ошибка сервера MUGEN (503). Повтори позже.'
+    429:'Подожди минуту перед повтором.'
    };
    return messages[e.message]||(/^\d{3}$/.test(e.message)?'Ошибка доставки MUGEN ('+e.message+').':'Не удалось получить ответ MUGEN. Проверь подключение iPhone.');
   }
@@ -328,7 +339,7 @@ const mugenReminders=(()=>{
     write(updated);
     await update(updated,sub,true);
    }catch(e){
-    tell(Notification.permission==='denied'?'Разреши уведомления для MUGEN в настройках iPhone.':
+    tell(e.message==='503'?deliveryError(e):Notification.permission==='denied'?'Разреши уведомления для MUGEN в настройках iPhone.':
      e.message==='401'?'Войди в аккаунт и снова открой уведомления.':'Подключение не подтверждено. Проверь разрешение и интернет, затем повтори.');
    }finally{refresh();finish()}
   });
@@ -357,7 +368,7 @@ const mugenReminders=(()=>{
     if(!read()?.sent||!existing)publicKey=decode((await api('GET')).key);
     if(read())await sync();
     else if(Notification.permission==='denied')tell('Разреши уведомления для MUGEN в настройках iPhone.');
-   }catch(e){tell(e.message==='401'?'Для подключения войди в аккаунт MUGEN.':'Не удалось проверить подписку. Открой раздел заново при подключении.')}
+   }catch(e){tell(e.message==='503'?deliveryError(e):e.message==='401'?'Для подключения войди в аккаунт MUGEN.':'Не удалось проверить подписку. Открой раздел заново при подключении.')}
    finally{refresh()}
   }
   panel.append(status,save,send,off);refresh();

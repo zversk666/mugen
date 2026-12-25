@@ -38,25 +38,50 @@ function apple(value){
 const appleReasons=new Set(['BadJwtToken','BadVapidPublicKey','BadAuthorizationHeader','BadTtl',
  'BadPath','BadWebPushRequest','BadWebPushTopic','BadDeviceToken','Unregistered',
  'TooManyRequests','PayloadTooLarge','ServiceUnavailable','InternalServerError','IdleTimeout','Shutdown']);
-async function deliver(env,endpoint){
- if(!apple(endpoint))return {status:410};
- const db=env.DB,aud=new URL(endpoint).origin,now=Math.floor(Date.now()/1000);
- const pair=await keys(db);
- let auth=await db.prepare('SELECT jwt FROM push_auth WHERE aud=? AND expires>?').bind(aud,now+300).first();
- if(!auth){
-  const exp=now+43200;
-  const key=await crypto.subtle.importKey('jwk',JSON.parse(pair.signing),algorithm,false,['sign']);
+// Only fixed stage names cross the API boundary. D1 and Web Crypto exceptions
+// can contain sensitive data and must not be sent to a client.
+class PushFailure extends Error {}
+async function stage(code,action){
+ try{return await action()}catch{throw new PushFailure(code)}
+}
+let fallbackAuth;
+async function authorization(env,aud){
+ const db=env.DB,now=Math.floor(Date.now()/1000);
+ // A subscription is tied to the existing public key. Never generate a
+ // replacement pair on the send path if the original is unavailable.
+ const pair=await stage('KEYS',async()=>{
+  const row=await db.prepare('SELECT signing,public FROM push_keys WHERE id=1').first();
+  if(!row?.public||!row.signing)throw Error();
+  return row;
+ });
+ const cacheId=JSON.stringify([aud,env.MUGEN_ORIGIN,pair.public]);
+ if(fallbackAuth?.id===cacheId&&fallbackAuth.expires>now+300)return fallbackAuth.header;
+ const cached=await stage('AUTH',()=>db.prepare('SELECT jwt FROM push_auth WHERE aud=? AND expires>?').bind(aud,now+300).first());
+ const header=jwt=>'vapid t='+jwt+', k='+pair.public;
+ if(cached?.jwt)return header(cached.jwt);
+ const exp=now+43200;
+ const key=await stage('IMPORT',()=>crypto.subtle.importKey('jwk',JSON.parse(pair.signing),algorithm,false,['sign']));
+ const jwt=await stage('SIGN',async()=>{
   const data=part({typ:'JWT',alg:'ES256'})+'.'+part({aud,exp,sub:env.MUGEN_ORIGIN});
   const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,encode(data));
-  const jwt=data+'.'+b64(signature);
-  await db.prepare('INSERT OR REPLACE INTO push_auth VALUES(?,?,?)').bind(aud,jwt,exp).run();
-  auth={jwt};
+  return data+'.'+b64(signature);
+ });
+ try{
+  await db.prepare('INSERT INTO push_auth (aud,jwt,expires) VALUES(?,?,?) ON CONFLICT(aud) DO UPDATE SET jwt=excluded.jwt,expires=excluded.expires').bind(aud,jwt,exp).run();
+ }catch{
+  // Signing succeeded. A failed cache write need not cancel this push.
+  fallbackAuth={id:cacheId,expires:exp,header:header(jwt)};
  }
+ return header(jwt);
+}
+async function deliver(env,endpoint){
+ if(!apple(endpoint))return {status:410};
+ const authorizationHeader=await authorization(env,new URL(endpoint).origin);
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),10000);
  try{
   const res=await fetch(endpoint,{method:'POST',redirect:'error',signal:controller.signal,
-   headers:{Authorization:'vapid t='+auth.jwt+', k='+pair.public,TTL:'1800',Urgency:'normal'},body:new Uint8Array(0)});
+   headers:{Authorization:authorizationHeader,TTL:'1800',Urgency:'normal'},body:new Uint8Array(0)});
   if(res.ok)return {status:res.status};
   // Only return documented reason codes, never vendor response text or device identifiers.
   const reason=await res.json().then(data=>data?.reason).catch(()=>null);
@@ -67,6 +92,12 @@ async function deliver(env,endpoint){
 }
 const gone=status=>status===404||status===410;
 export async function pushApi(request,env,url,json){
+ try{return await handlePush(request,env,url,json)}
+ catch(error){
+  return json({error:'push_unavailable',stage:error instanceof PushFailure?error.message:'WORKER'},503);
+ }
+}
+async function handlePush(request,env,url,json){
  const db=env.DB,origin=request.headers.get('Origin');
  if(url.origin!==env.MUGEN_ORIGIN||url.protocol!=='https:')return json({error:'origin'},403);
  if(request.method==='GET'){
@@ -78,13 +109,13 @@ export async function pushApi(request,env,url,json){
  if(origin!==url.origin)return json({error:'origin'},403);
  const secret=request.headers.get('X-Mugen-Device');
  if(!/^[a-zA-Z0-9_-]{43}$/.test(secret||''))return json({error:'device'},400);
- const owner=await hashSessionToken(secret);
- await setup(db);
+ const owner=await stage('DEVICE',()=>hashSessionToken(secret));
+ await stage('DB',()=>setup(db));
  if(request.method==='DELETE'){
   await db.prepare('DELETE FROM push_devices WHERE owner=?').bind(owner).run();
   return json({ok:true});
  }
- const old=await db.prepare('SELECT endpoint,version FROM push_devices WHERE owner=?').bind(owner).first();
+ const old=await stage('READ',()=>db.prepare('SELECT endpoint,version FROM push_devices WHERE owner=?').bind(owner).first());
  const now=Math.floor(Date.now()/minute);
  if(request.method==='POST'){
   if(!old)return json({error:'missing'},404);
@@ -94,12 +125,12 @@ export async function pushApi(request,env,url,json){
    try{check=await request.json()}catch{return json({error:'invalid'},400)}
    if(check?.endpoint!==old.endpoint)return json({error:'changed'},409);
   }
-  const claim=await db.prepare('UPDATE push_devices SET test_after=? WHERE owner=? AND version=? AND test_after<=?')
-   .bind(now+1,owner,old.version,now).run();
+  const claim=await stage('LIMIT',()=>db.prepare('UPDATE push_devices SET test_after=? WHERE owner=? AND version=? AND test_after<=?')
+   .bind(now+1,owner,old.version,now).run());
   if(!claim.meta.changes)return json({error:'wait'},429);
   const {status,reason,transport}=await deliver(env,old.endpoint);
   if(transport)return json({error:transport},transport==='timeout'?504:502);
-  if(gone(status))await db.prepare('DELETE FROM push_devices WHERE owner=? AND version=?').bind(owner,old.version).run();
+  if(gone(status))await stage('CLEANUP',()=>db.prepare('DELETE FROM push_devices WHERE owner=? AND version=?').bind(owner,old.version).run());
   return status>=200&&status<300?json({ok:true}):json({error:'delivery',appleStatus:status,reason},gone(status)?410:502);
  }
  if(Number(request.headers.get('Content-Length')||0)>4096)return json({error:'length'},413);
@@ -111,10 +142,10 @@ export async function pushApi(request,env,url,json){
   return json({error:'schedule'},400);
  // Initial registration and replacement require login. Renewal uses the device capability.
  if(old?.endpoint!==endpoint&&!await lookupSession(db,request))return json({error:'login'},401);
- await db.prepare(`INSERT INTO push_devices(owner,endpoint,due,second,daily,version,touched) VALUES(?,?,?,?,?,?,?)
+ await stage('SAVE',()=>db.prepare(`INSERT INTO push_devices(owner,endpoint,due,second,daily,version,touched) VALUES(?,?,?,?,?,?,?)
    ON CONFLICT(owner) DO UPDATE SET endpoint=excluded.endpoint,due=excluded.due,second=excluded.second,
    daily=excluded.daily,version=excluded.version,retries=0,retry_at=0,touched=excluded.touched`)
-   .bind(owner,endpoint,times[0]??null,times[1]??null,Number(daily),crypto.randomUUID(),now).run();
+   .bind(owner,endpoint,times[0]??null,times[1]??null,Number(daily),crypto.randomUUID(),now).run());
  return json({ok:true});
 }
 
