@@ -425,6 +425,7 @@ const mugenTechniques=[
  {id:'void',name:'Необъятная пустота',who:'Годзё',description:'Удерживай логотип MUGEN две секунды. Коснись экрана, чтобы вернуться раньше.'},
  {id:'awakening',name:'Пробуждение Сукуны',who:'Сукуна',description:'Удерживай портрет Сукуны на главной две секунды. По очереди вспыхивают четыре глаза и проклятые метки.'},
  {id:'dismantle',name:'Рассечение',who:'Сукуна',description:'Проведи по диагонали по портрету Сукуны на главной. Три алых разреза на мгновение рассекают пространство.'},
+ {id:'domain',name:'Расширение территории · Зловещее святилище',who:'Сукуна',description:'Дважды коснись портрета Сукуны на главной. Одно касание закроет святилище.'},
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
  {id:'copy',name:'Копирование',who:'Юта',description:'Коснись иллюстрации Юты в карточке дня. По обе стороны от портрета появятся две катаны.'},
@@ -459,6 +460,7 @@ function mugenTechniquePanel(section){
   if(!mugenDiscovered('copy'))section.append(mugenNode('p','home-muted','В календаре открой карточку дня возможной овуляции и коснись стандартной иллюстрации Юты.'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
   if(!mugenDiscovered('six-eyes'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Годзё на главной или в календаре. На главной также работает Shift + ↑.'));
+  if(!mugenDiscovered('domain'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Сукуны на главной или нажми Shift + ← на карточке.'));
   if(!mugenDiscovered('awakening'))section.append(mugenNode('p','home-muted','Удерживай стандартный портрет Сукуны на главной две секунды или нажми Shift + ↑ на карточке.'));
   if(!mugenDiscovered('dismantle'))section.append(mugenNode('p','home-muted','Проведи по диагонали по стандартному портрету Сукуны на главной или нажми Shift + ↓ на карточке.'));
   if(!mugenDiscovered('void'))section.append(mugenNode('p','home-muted','Удерживай знак бесконечности вверху экрана две секунды. Подойдёт любая тема.'));
@@ -853,11 +855,81 @@ function mugenSixEyesLayer(){
    .map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(i%3+1.5)+'"/>').join('')+'</g>';
  return svg;
 }
+// Fetch the entire short intro so offline playback needs no HTTP range requests.
+function mugenShrineScene(hero){
+ if(!hero.isConnected||document.hidden||document.body.dataset.curtain||
+    document.querySelector('dialog[open]')||!mugenEffectsAllowed())return;
+ const scene=mugenNode('dialog','shrine-scene');
+ scene.setAttribute('aria-label','Зловещее святилище. Коснись экрана, чтобы закрыть');
+ const art=mugenNode('img','shrine-panorama'),video=mugenNode('video','shrine-sign');
+ art.alt='';art.draggable=false;
+ video.muted=true;video.playsInline=true;video.disablePictureInPicture=true;
+ video.setAttribute('playsinline','');
+ const controller=new AbortController();
+ let url=null,timer,closed=false,revealed=false;
+ function release(){
+  controller.abort();
+  video.onended=video.onerror=video.onplaying=null;
+  video.pause();video.removeAttribute('src');video.load();
+  if(url){URL.revokeObjectURL(url);url=null}
+ }
+ function finish(){
+  if(closed)return;
+  closed=true;clearTimeout(timer);
+  document.removeEventListener('visibilitychange',hide);
+  window.removeEventListener('pagehide',finish);
+  release();
+  if(scene.open)scene.close();
+  scene.remove();
+ }
+ function hide(){if(document.hidden)finish()}
+ function reveal(){
+  if(closed||revealed)return;
+  if(!hero.isConnected||document.hidden||document.body.dataset.curtain||!mugenEffectsAllowed())return finish();
+  revealed=true;clearTimeout(timer);
+  scene.classList.add('shrine-reveal');
+  timer=setTimeout(finish,2700);
+  mugenDiscover(mugenTechniques.find(t=>t.id==='domain'),scene);
+ }
+ scene.addEventListener('click',finish);
+ scene.addEventListener('cancel',e=>{e.preventDefault();finish()});
+ scene.addEventListener('close',finish);
+ scene.append(art,video);
+ for(let i=0;i<8;i++){
+  const slash=mugenNode('span','shrine-slash');
+  slash.setAttribute('aria-hidden','true');
+  slash.style.top=[68,24,52,84,38,61,17,75][i]+'%';
+  slash.style.setProperty('--tilt',[-24,32,-13,-37,19,44,-18,12][i]+'deg');
+  slash.style.animationDelay=(350+i*140)+'ms';
+  scene.append(slash);
+ }
+ document.body.append(scene);
+ scene.showModal();
+ document.addEventListener('visibilitychange',hide);
+ window.addEventListener('pagehide',finish);
+ art.src='./assets/malevolent-shrine.webp';
+ video.onended=video.onerror=reveal;
+ video.onplaying=()=>{
+  if(closed||revealed)return;
+  clearTimeout(timer);
+  scene.classList.add('shrine-playing');
+  timer=setTimeout(reveal,5800);
+ };
+ timer=setTimeout(reveal,2200);
+ fetch('./assets/sukuna-sign.mp4',{signal:controller.signal})
+  .then(response=>{if(!response.ok)throw Error();return response.blob()})
+  .then(blob=>{
+   if(closed||revealed)return;
+   url=URL.createObjectURL(blob);
+   video.src=url;
+   return video.play();
+  }).catch(reveal);
+}
 function mugenSixEyes(hero,slot,img){
  const home=hero.classList?.contains?.('today-hero');
  if(!home&&!hero.classList?.contains?.('calendar-hero'))return;
  if(!mugenEffectsAllowed())return;
- let pending=null,active=false;
+ let active=false;
  hero.dataset.sixEyes='ready';
  function play(){
   if(active||!hero.isConnected||!mugenEffectsAllowed())return;
@@ -872,6 +944,10 @@ function mugenSixEyes(hero,slot,img){
    hero.dataset.sixEyes='ready';active=false;
   },3000);
  }
+ mugenPortraitDoubleTap(hero,slot,img,home,play,'ArrowUp');
+}
+function mugenPortraitDoubleTap(hero,slot,img,home,play,key){
+ let pending=null;
  function cancel(){
   if(pending)clearTimeout(pending.timer);
   pending=null;
@@ -899,7 +975,7 @@ function mugenSixEyes(hero,slot,img){
  });
  function keyboard(e){
   if(e.repeat||!mugenEffectsAllowed())return;
-  if(home?e.shiftKey&&e.key==='ArrowUp':e.key==='Enter'||e.key===' '){
+  if(home?e.shiftKey&&e.key===key:e.key==='Enter'||e.key===' '){
    e.preventDefault();cancel();play();
   }
  }
@@ -1954,6 +2030,9 @@ function mugenDayArtwork(banner,phase,home=false,cache=null){
    if(bundled&&key==='period'){
     mugenDismantle(banner,img);
     mugenSukunaGaze(banner,slot,img);
+    if(banner.dataset?.dismantle==='ready'){
+     mugenPortraitDoubleTap(banner,slot,img,true,()=>mugenShrineScene(banner),'ArrowLeft');
+    }
    }
    if(bundled&&key==='follicular')mugenSixEyes(banner,slot,img);
   };

@@ -30,8 +30,8 @@ function boot(blocked=false){
  return {ctx,document,screen,panel,ring,timers,appearance};
 }
 const {ctx,document:doc,screen,panel,ring,timers,appearance}=boot();
-assert(panel().includes('Открыто 0 из 11'));
-assert.equal(panel().filter(s=>s==='?').length,11);
+assert(panel().includes('Открыто 0 из 12'));
+assert.equal(panel().filter(s=>s==='?').length,12);
 assert(!panel().includes('Пурпурный'));
 const down=r=>r.handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
 const gojo=ring('infinity');
@@ -43,7 +43,7 @@ const slot=new Element();ctx.mugenYutaCopy(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
-assert(panel().includes('Открыто 1 из 11'));
+assert(panel().includes('Открыто 1 из 12'));
 const reload=boot();
 assert(reload.panel().includes('Пурпурный'));
 reload.ring('infinity').mugenEffect({preventDefault(){}});
@@ -63,11 +63,11 @@ saved.set('mugen:technique:v1:resonance','1');
 assert(boot().panel().includes('Копирование'));
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
-assert(boot().panel().includes('Открыто 6 из 11'));
+assert(boot().panel().includes('Открыто 6 из 12'));
 assert.equal(ring('neutral').handlers.pointerdown,undefined);
 const temp=boot(true);
 temp.ring('love').mugenEffect({preventDefault(){}});
-assert(temp.panel().includes('Открыто 1 из 11'));
+assert(temp.panel().includes('Открыто 1 из 12'));
 assert(temp.panel().some(s=>s?.includes('до перезагрузки')));
 console.log('PASS: techniques, cancellation, energy saver, neutral theme, persistence, deduplication and fallback');
 
@@ -119,7 +119,7 @@ console.log('PASS: techniques, cancellation, energy saver, neutral theme, persis
  now+=200;frame(now);assert(canvas.isConnected);
  now+=250;frame(now);assert(!canvas.isConnected);assert.equal(frame,null);
  assert.equal(saved.size,7);
- assert(boot().panel().includes('Открыто 7 из 11'));
+ assert(boot().panel().includes('Открыто 7 из 12'));
  assert(boot().panel().includes('Пурпурный'));
  assert(boot().panel().includes('Бесконечность'));
  event('pointerdown');event('pointermove',240);event('pointercancel');
@@ -171,7 +171,7 @@ console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and 
  const layer=slot.children[0];
  assert(Math.abs(parseFloat(layer.style.width)-220)<.01);
  assert(Math.abs(parseFloat(layer.style.top)-(250-1200*220/729)*.46)<.01);
- assert(panel().includes('Открыто 8 из 11'));
+ assert(panel().includes('Открыто 8 из 12'));
  assert(boot().panel().includes('Шесть глаз'));
  tap();tap();assert.equal(slot.children.length,1);
  timers.get(3000)();
@@ -221,7 +221,7 @@ console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup
  hold();image.onload();
  const scene=body.children.at(-1);
  assert(scene.open);
- assert(panel().includes('Открыто 9 из 11'));
+ assert(panel().includes('Открыто 9 из 12'));
  assert(boot().panel().includes('Необъятная пустота'));
  scene.handlers.click({detail:1});assert(scene.open);
  scene.handlers.pointerdown();scene.handlers.click({detail:1});
@@ -253,7 +253,7 @@ console.log('PASS: logo hold, load failure, lock, dismissal, timeout, hidden pag
  assert.equal(saved.size,9);
  down();event('pointermove',245,80);event('pointerup',250,75);
  assert.equal(hero.children[0].children.length,3);
- assert(panel().includes('Открыто 10 из 11'));
+ assert(panel().includes('Открыто 10 из 12'));
  assert(boot().panel().includes('Рассечение'));
  let blocked=0;
  const click=()=>hero.handlers.click({detail:1,preventDefault(){blocked++}});
@@ -312,7 +312,7 @@ for(const width of [320,390]){
  assert.equal((layer.innerHTML.match(/<ellipse rx="39"/g)||[]).length,4);
  assert.equal(parseFloat(layer.style.left),(img.clientWidth-250)*.5);
  img.clientWidth=300;resize();assert.equal(layer.style.top,'-20px');
- assert(panel().includes('Открыто 11 из 11'));
+ assert(panel().includes('Открыто 11 из 12'));
  assert(boot().panel().includes('Пробуждение Сукуны'));
  const keyboard=()=>hero.handlers.keydown({shiftKey:true,key:'ArrowUp',preventDefault(){}});
  keyboard();assert.equal(slot.children.length,1);
@@ -323,3 +323,57 @@ for(const width of [320,390]){
  assert.equal(saved.size,11);
 }
 console.log('PASS: Sukuna hold, gestures, eligibility, alignment, cleanup and eleventh discovery');
+
+(async()=>{
+ const {ctx,document:doc,timers,panel,appearance}=boot();
+ const hero=new Element(),body=new Element(),events={},win={};
+ hero.parentElement={open:false};
+ doc.body=body;
+ doc.addEventListener=(name,fn)=>events[name]=fn;
+ doc.removeEventListener=name=>delete events[name];
+ ctx.window.addEventListener=(name,fn)=>win[name]=fn;
+ ctx.window.removeEventListener=name=>delete win[name];
+ doc.querySelector=()=>body.children.find(el=>el.open);
+ let video,scene,fail=false,revoked=0;
+ ctx.AbortController=AbortController;
+ ctx.URL={createObjectURL:()=> 'blob:sign',revokeObjectURL:()=>revoked++};
+ ctx.fetch=async path=>{assert.equal(path,'./assets/sukuna-sign.mp4');return {ok:true,blob:async()=>new Blob(['clip'])}};
+ doc.createElement=tag=>{
+  const el=new Element();
+  if(tag==='video'){
+   video=el;
+   el.pause=el.removeAttribute=el.load=()=>{};
+   el.play=async()=>{if(fail)throw Error('playback blocked');el.onplaying()};
+  }
+  if(tag==='dialog')scene=el;
+  el.classList={add:name=>el.className+=' '+name};
+  el.remove=()=>{el.isConnected=false};
+  el.close=()=>{el.open=false};
+  el.showModal=()=>{el.open=true};
+  return el;
+ };
+ const img={getBoundingClientRect:()=>({left:140,right:350,top:0,bottom:210})};
+ ctx.mugenPortraitDoubleTap(hero,new Element(),img,true,()=>ctx.mugenShrineScene(hero),'ArrowLeft');
+ const tap=(prevented=false)=>hero.handlers.click({detail:1,clientX:240,clientY:100,
+  target:{closest:()=>false},defaultPrevented:prevented,preventDefault(){}});
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ tap();timers.get(320)();assert(hero.parentElement.open);
+ tap(true);tap();assert(!scene);tap();await settle();
+ assert(scene.open&&video.muted&&video.playsInline);
+ assert.match(scene.className,/shrine-playing/);
+ scene.handlers.click();assert(!scene.open);assert.equal(revoked,1);
+ assert.equal(saved.size,11);
+ tap();tap();await settle();video.onended();
+ assert.match(scene.className,/shrine-reveal/);
+ assert(panel().includes('Открыто 12 из 12'));
+ timers.get(2700)();assert(!scene.open);
+ fail=true;tap();tap();await settle();
+ assert.match(scene.className,/shrine-reveal/);
+ doc.hidden=true;events.visibilitychange();assert(!scene.open);
+ doc.hidden=false;appearance.easter=false;tap();tap();assert(!scene.open);
+ appearance.easter=true;
+ hero.handlers.keydown({key:'ArrowLeft',shiftKey:true,preventDefault(){}});
+ assert(scene.open);win.pagehide();await settle();assert(!scene.open);
+ assert.equal(revoked,3);assert.equal(saved.size,12);
+ console.log('PASS: shrine intro, fallback, skip, single tap, page exit and twelfth discovery');
+})().catch(err=>{console.error(err);process.exitCode=1});
