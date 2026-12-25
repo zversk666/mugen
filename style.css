@@ -695,7 +695,7 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
  background:radial-gradient(circle,#040b18dd,#03122466)
 }
 :root[data-infinity=on] .today-hero .home-orbit::before{
- background:conic-gradient(#a0eaff,#52f5ff var(--today-angle),transparent var(--today-angle)),
+ background:conic-gradient(var(--cycle-ink,#a0eaff,#52f5ff) var(--today-angle),transparent var(--today-angle)),
  repeating-conic-gradient(#8acbffbc 0deg 1deg,transparent 1deg 6deg)
 }
 :root[data-infinity=on] .today-hero .home-orbit::after{
@@ -793,7 +793,7 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
  box-shadow:inset 0 0 var(--fire) #ff1c3040
 }
 :root[data-shrine=on] .today-hero .home-orbit::before{
- background:conic-gradient(var(--ember) var(--today-angle),transparent 0);
+ background:conic-gradient(var(--cycle-ink,var(--ember)) var(--today-angle),transparent 0);
  border:1px solid #d22a40
 }
 :root[data-shrine=on] .today-start.primary{
@@ -878,7 +878,7 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 }
 :root[data-shadows=on] .today-hero .home-orbit::before{
  border:1px solid #b598e599;
- background:conic-gradient(#9462ee,#e8d7ff var(--today-angle),transparent var(--today-angle));
+ background:conic-gradient(var(--cycle-ink,#9462ee,#e8d7ff) var(--today-angle),transparent var(--today-angle));
  mask-image:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))
 }
 :root[data-shadows=on] .today-hero .home-orbit::after{
@@ -969,7 +969,7 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 }
 :root[data-resonance=on] .today-hero .home-orbit::before{
  border:1px solid #ff85ae55;
- background:conic-gradient(#ff3289,#ffb5d3 var(--today-angle),transparent var(--today-angle));
+ background:conic-gradient(var(--cycle-ink,#ff3289,#ffb5d3) var(--today-angle),transparent var(--today-angle));
  mask-image:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))
 }
 :root[data-resonance=on] .today-hero .home-orbit::after{
@@ -1069,7 +1069,7 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 }
 :root[data-flash=on] .today-hero .home-orbit::before{
  border:1px solid #fff4;
- background:conic-gradient(#ff240a,#ff5932 var(--today-angle),transparent var(--today-angle));
+ background:conic-gradient(var(--cycle-ink,#ff240a,#ff5932) var(--today-angle),transparent var(--today-angle));
  mask-image:radial-gradient(closest-side,transparent calc(100% - 5px),#000 calc(100% - 4px))
 }
 :root[data-flash=on] .home-orbit .black-flash{inset:0;border-radius:50%;background:#070707 url('./assets/lightning.webp') center/cover}
@@ -1142,7 +1142,7 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 /* The conic progress layer sits above the silver band. */
 :root[data-love=on] .today-hero .home-orbit::before{
  border:1px solid #fff9;box-shadow:inset 0 0 0 1px #43274380;
- background:conic-gradient(#ff89d8,#f4c2ff var(--today-angle),transparent var(--today-angle)),
+ background:conic-gradient(var(--cycle-ink,#ff89d8,#f4c2ff) var(--today-angle),transparent var(--today-angle)),
  conic-gradient(#fff,#8a738e 12%,#fff 23%,#a68daa 31%,#fff 46%,#735d75 55%,#fff6ff 63%,#b4a1bf 70%,#564459 79%,white 88%,#91768e 95%,white);
  mask-image:radial-gradient(closest-side,transparent calc(100% - 8px),black calc(100% - 7px))
 }
@@ -1670,3 +1670,13 @@ body:has(.domain-scene[open]){overflow:hidden}
 .about-intro,.about-list{margin:4px 0 8px;line-height:1.5;font-size:14px;color:#d4cce1;overflow-wrap:anywhere}
 .about-list dt{font-weight:650;color:var(--accent)}
 .about-list dd{margin:3px 0 14px}
+
+/* The calendar keeps its legend. Only interface accents follow today's phase. */
+:root[data-phase-accent=on] .today-hero .home-orbit{
+ --cycle-ink:color-mix(in srgb,var(--accent) 78%,white),var(--accent)
+}
+:root[data-phase-accent=on] .today-hero .home-orbit::after{
+ background:radial-gradient(circle at center 4px,#fff 0 2px,var(--accent) 3px,transparent 6px)
+}
+:root[data-phase-accent=on] #nav button[aria-current=page]{color:var(--accent)}
+.theme-mode-help{font-size:14px;line-height:1.45;color:#d4cce1;margin:0 0 8px;overflow-wrap:anywhere}

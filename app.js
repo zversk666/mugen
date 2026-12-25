@@ -311,7 +311,7 @@ function mugenProfile(root,id,provider){
  root.append(card,edit,account);
  return sync;
 }
-const mugenVersion='1.0.0';
+const mugenVersion='1.0.1';
 function mugenAbout(section){
  const hero=mugenNode('div','about-hero');
  const logo=mugenNode('img','about-logo');
@@ -335,7 +335,8 @@ function mugenAbout(section){
   section.append(mugenFold(title,list));
  }
  info('История обновлений',[
-  ['Версия '+mugenVersion,'Календарь, дневник и статистика в одном приложении. Добавили этот раздел и упростили навигацию. Повторное нажатие на текущую вкладку возвращает к началу экрана и сохраняет открытую форму.'],
+  ['Версия '+mugenVersion,'В динамическом режиме цвет акцентов во всех разделах зависит от текущей фазы. При первом запуске и в настройках теперь есть пояснения к каждому режиму.'],
+  ['Версия 1.0.0','Календарь, дневник и статистика в одном приложении. Добавили этот раздел и упростили навигацию. Повторное нажатие на текущую вкладку возвращает к началу экрана и сохраняет открытую форму.'],
   ['Защита записей','Если запись уже изменили в другой вкладке, MUGEN остановит сохранение или удаление устаревшей версии.'],
   ['Загрузка и анимации','Уменьшили число запросов при запуске. Когда приложение свёрнуто, фоновые эффекты приостанавливаются.']
  ]);
@@ -596,10 +597,46 @@ function mugenCloudAccountPanel(root,sessions,footer){
 }
 // Continuous decorative motion is a device preference, outside the synced diary.
 const infinityPowerKey='mugen:infinity:save-power';
+const themeModes=[
+ ['hybrid','Гибридный','Цвет темы сохраняется, а название фазы на главной меняет цвет вместе с циклом.'],
+ ['fixed','Постоянный','Акценты и название фазы на главной всегда в цвете выбранной темы.'],
+ ['dynamic','Динамический','Цвет кольца и акцентов во всех разделах меняется вместе с фазой цикла. Если фаза неизвестна, используется цвет темы.']
+];
+function themeModePicker(value,save){
+ const select=mugenNode('select'),help=mugenNode('p','theme-mode-help');
+ select.setAttribute('aria-label','Режим оформления');
+ help.id='theme-mode-help';
+ help.setAttribute('aria-live','polite');
+ select.setAttribute('aria-describedby',help.id);
+ for(const [id,title] of themeModes){
+  const option=mugenNode('option','',title);option.value=id;select.append(option);
+ }
+ select.value=themeModes.some(([id])=>id===value)?value:'hybrid';
+ function explain(){help.textContent=themeModes.find(([id])=>id===select.value)[2]}
+ select.onchange=()=>{
+  const previous=value;
+  if(save(select.value)===false)select.value=previous;
+  else value=select.value;
+  explain();
+ };
+ value=select.value;
+ explain();
+ return {select,help};
+}
+function applyCycleAccent(data,phase){
+ const root=document.documentElement;
+ const dynamic=data.themeMode==='dynamic';
+ root.dataset.themeMode=dynamic?'dynamic':data.themeMode==='fixed'?'fixed':'hybrid';
+ const current=dynamic?(phase??mugenCycle(data).phase):'unknown';
+ root.dataset.phaseAccent=current==='unknown'?'off':'on';
+ const accent=current==='unknown'?themes[selected][1]:mugenPhaseInfo[current][2];
+ root.style.setProperty('--accent',accent);
+}
 function apply(){
  const root=document.documentElement;
- const [,accent,glow,base]=themes[selected];
- for(const [key,value] of [['accent',accent],['glow',glow],['base',base]])root.style.setProperty('--'+key,value);
+ const [,,glow,base]=themes[selected];
+ applyCycleAccent(storage.read()||{});
+ for(const [key,value] of [['glow',glow],['base',base]])root.style.setProperty('--'+key,value);
  root.dataset.infinity=selected===0?'on':'off';
  root.dataset.shrine=selected===1?'on':'off';
  root.dataset.shadows=selected===2?'on':'off';
@@ -622,12 +659,6 @@ function themePanel(card){
  const extra=mugenNode('div','theme-extra'),buttons=new Map();
  const status=mugenNode('p','theme-message');
  status.setAttribute('role','status');
- const mode=mugenNode('select');
- mode.setAttribute('aria-label','Режим оформления');
- for(const [id,title] of [['hybrid','Гибридный'],['fixed','Постоянный'],['dynamic','Динамический']]){
-  const option=mugenNode('option','',title);option.value=id;mode.append(option);
- }
- mode.value=storage.read()?.themeMode||'hybrid';
  function refresh(){
   for(const [i,{button,dot}] of buttons){
    button.setAttribute('aria-pressed',String(i===selected));
@@ -666,13 +697,14 @@ function themePanel(card){
   const item=buttons.get(selected);
   if(item?.dot)gallery.scrollLeft=item.button.offsetLeft-(gallery.clientWidth-item.button.offsetWidth)/2;
  };
- mode.onchange=()=>{
-  const data=storage.read();
-  if(!storage.write({...data,themeMode:mode.value})){
-   mode.value=data.themeMode||'hybrid';status.textContent='Не удалось сохранить режим.';return;
+ const {select:mode,help}=themeModePicker(storage.read()?.themeMode,next=>{
+  const data={...storage.read(),themeMode:next};
+  if(!storage.write(data)){
+   status.textContent='Не удалось сохранить режим.';return false;
   }
+  applyCycleAccent(data);
   status.textContent='';
- };
+ });
  const row=mugenNode('label','theme-mode','Режим');row.append(mode);
  const power=mugenNode('label','infinity-power');
  const check=mugenNode('input');
@@ -692,12 +724,14 @@ function themePanel(card){
  const text=mugenNode('span','','Энергосбережение');
  text.append(mugenNode('small','','Остановить фоновые анимации и пасхалки всех тем на этом устройстве.'));
  power.append(text,check);
- card.append(gallery,dots,row,power,mugenFold('Другие темы',extra,selected>=5),status);
+ card.append(gallery,dots,row,help,power,mugenFold('Другие темы',extra,selected>=5),status);
  refresh();
 }
 let mugenPage=0,mugenEditing=false;
 screen.addEventListener('input',e=>{if(!e.target.closest?.('.sync-panel'))mugenEditing=true});
-function show(i){welcomeRefresh=null;mugenPage=i;mugenEditing=false;if(i!==1)calendarSelected=null;screen.replaceChildren();const h=document.createElement('h1');h.textContent=i===0?'Сегодня':pages[i][0];
+function show(i){
+ if(i!==0&&document.documentElement.dataset.themeMode==='dynamic')applyCycleAccent(storage.read()||{});
+ welcomeRefresh=null;mugenPage=i;mugenEditing=false;if(i!==1)calendarSelected=null;screen.replaceChildren();const h=document.createElement('h1');h.textContent=i===0?'Сегодня':pages[i][0];
 if(i===0){
  const date=new Date().toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});
  const line=mugenNode('div','today-title');
@@ -715,7 +749,7 @@ if(i===0){
  if(i!==mugenPage)show(i);
  globalThis.scrollTo?.(0,0);
 };nav.append(b)});if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
-let step=0;const draft={lastStart:'',cycleLength:28,periodLength:5,themeMode:'hybrid'};function onboarding(){nav.hidden=true;screen.replaceChildren();const card=document.createElement('section');card.className='card onboarding';const titles=['Добро пожаловать в MUGEN','Настройка цикла','Твой стиль','Конфиденциальность','Всё готово'];const progress=document.createElement('progress');progress.max=5;progress.value=step+1;card.append(progress);const h=document.createElement('h1');h.textContent=titles[step];card.append(h);function paragraph(t){const p=document.createElement('p');p.textContent=t;card.append(p)}function field(label,type,key,min,max){const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=type;input.value=draft[key];if(min!=null)input.min=min;if(max!=null)input.max=max;input.oninput=()=>draft[key]=type==='number'?(input.value===''?null:Number(input.value)):input.value;l.append(input);card.append(l);return input}let inputs=[];if(step===0){paragraph('Личный календарь цикла. Без подписок. Можно пользоваться без регистрации.');mugenCloudAccountPanel(card);backupPanel(card)}if(step===1){const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');inputs=[field('Первый день последних месячных','date','lastStart',null,today),field('Длительность цикла (дни)','number','cycleLength',1,365),field('Длительность менструации (дни)','number','periodLength',1,90)];paragraph('28 и 5 дней — ориентиры, не медицинская норма для каждого. Неизвестные значения можно оставить пустыми.');}if(step===2){const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const btn=document.createElement('button');btn.textContent=name;btn.style.borderColor=i===selected?color:'';btn.setAttribute('aria-pressed',String(i===selected));btn.onclick=()=>{selected=i;apply();onboarding()};list.append(btn)});card.append(list);const l=document.createElement('label');l.textContent='Режим оформления';const select=document.createElement('select');for(const [v,t] of [['hybrid','Гибридный'],['fixed','Постоянный'],['dynamic','Динамический']]){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o)}select.value=draft.themeMode;select.onchange=()=>draft.themeMode=select.value;l.append(select);card.append(l);paragraph('Автоматическая смена акцентов появится вместе с календарём.')}if(step===3)paragraph('Записи хранятся в браузере на этом устройстве. По умолчанию записи остаются здесь. При включении синхронизации в облако отправляется зашифрованная копия. Очистка данных браузера может удалить записи. Локальное хранение не является шифрованием или блокировкой доступа.');if(step===4)paragraph('Прогнозы будут приблизительными и не предназначены для контрацепции или диагностики.');const actions=document.createElement('div');actions.className='onboarding-actions';function button(t,fn,primary=false){const btn=document.createElement('button');btn.textContent=t;if(primary)btn.className='primary';btn.onclick=fn;actions.append(btn)}if(step>0)button('Назад',()=>{step--;onboarding()});if(step===1)button('Пропустить',()=>{draft.lastStart='';draft.cycleLength=null;draft.periodLength=null;step++;onboarding()});button(step===4?'Начать':'Далее',()=>{if(inputs.some(i=>!i.reportValidity()))return;if(step===1&&draft.cycleLength!=null&&draft.periodLength!=null&&draft.periodLength>draft.cycleLength){alert('Длительность менструации не должна превышать длительность цикла.');return}if(step<4){step++;onboarding();return}if(!storage.write({...storage.read(),...draft,theme:selected,onboardingComplete:true})){alert('Не удалось сохранить настройки. Проверь доступность хранилища.');return}nav.hidden=false;show(0)},true);card.append(actions);screen.append(card)}
+let step=0;const draft={lastStart:'',cycleLength:28,periodLength:5,themeMode:'hybrid'};function onboarding(){nav.hidden=true;screen.replaceChildren();const card=document.createElement('section');card.className='card onboarding';const titles=['Добро пожаловать в MUGEN','Настройка цикла','Твой стиль','Конфиденциальность','Всё готово'];const progress=document.createElement('progress');progress.max=5;progress.value=step+1;card.append(progress);const h=document.createElement('h1');h.textContent=titles[step];card.append(h);function paragraph(t){const p=document.createElement('p');p.textContent=t;card.append(p)}function field(label,type,key,min,max){const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=type;input.value=draft[key];if(min!=null)input.min=min;if(max!=null)input.max=max;input.oninput=()=>draft[key]=type==='number'?(input.value===''?null:Number(input.value)):input.value;l.append(input);card.append(l);return input}let inputs=[];if(step===0){paragraph('Личный календарь цикла. Без подписок. Можно пользоваться без регистрации.');mugenCloudAccountPanel(card);backupPanel(card)}if(step===1){const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');inputs=[field('Первый день последних месячных','date','lastStart',null,today),field('Длительность цикла (дни)','number','cycleLength',1,365),field('Длительность менструации (дни)','number','periodLength',1,90)];paragraph('28 и 5 дней — ориентиры, не медицинская норма для каждого. Неизвестные значения можно оставить пустыми.');}if(step===2){const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const btn=document.createElement('button');btn.textContent=name;btn.style.borderColor=i===selected?color:'';btn.setAttribute('aria-pressed',String(i===selected));btn.onclick=()=>{selected=i;apply();onboarding()};list.append(btn)});card.append(list);const l=document.createElement('label');l.textContent='Режим оформления';const {select,help}=themeModePicker(draft.themeMode,next=>{draft.themeMode=next});l.append(select);card.append(l,help);}if(step===3)paragraph('Записи хранятся в браузере на этом устройстве. По умолчанию записи остаются здесь. При включении синхронизации в облако отправляется зашифрованная копия. Очистка данных браузера может удалить записи. Локальное хранение не является шифрованием или блокировкой доступа.');if(step===4)paragraph('Прогнозы будут приблизительными и не предназначены для контрацепции или диагностики.');const actions=document.createElement('div');actions.className='onboarding-actions';function button(t,fn,primary=false){const btn=document.createElement('button');btn.textContent=t;if(primary)btn.className='primary';btn.onclick=fn;actions.append(btn)}if(step>0)button('Назад',()=>{step--;onboarding()});if(step===1)button('Пропустить',()=>{draft.lastStart='';draft.cycleLength=null;draft.periodLength=null;step++;onboarding()});button(step===4?'Начать':'Далее',()=>{if(inputs.some(i=>!i.reportValidity()))return;if(step===1&&draft.cycleLength!=null&&draft.periodLength!=null&&draft.periodLength>draft.cycleLength){alert('Длительность менструации не должна превышать длительность цикла.');return}if(step<4){step++;onboarding();return}if(!storage.write({...storage.read(),...draft,theme:selected,onboardingComplete:true})){alert('Не удалось сохранить настройки. Проверь доступность хранилища.');return}nav.hidden=false;apply();show(0)},true);card.append(actions);screen.append(card)}
 const enc=new TextEncoder(),dec=new TextDecoder();
 function b64(a){let s='';a=new Uint8Array(a);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}
 const un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
