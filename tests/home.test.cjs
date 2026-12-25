@@ -78,6 +78,19 @@ assert(tree(screen).some(n=>n.className==='calendar-mark'&&n.children[0]?.src.en
  const cell=n=>tree(screen).find(el=>el.className?.startsWith('calendar-day')&&el.textContent===String(n));
  const click=label=>tree(screen).find(el=>el.textContent===label).onclick();
  assert.equal(cell(24).attrs['aria-current'],'date');
+ const original=store;
+ const past=['2026-09-24','2026-10-24','2026-11-24'];
+ store={...original,periodStarts:past.map(day=>day.slice(0,8)+'15'),
+  entries:Object.fromEntries(past.map(day=>[day,{updatedAt:day,mood:'Спокойное'}]))};
+ vm.runInContext('calendarToday()',ctx);
+ const patterns=()=>tree(screen).find(el=>el.className==='calendar-patterns');
+ assert(patterns().open);
+ assert(tree(patterns()).some(el=>el.textContent==='3 из 3'));
+ cell(23).onclick();
+ assert(!patterns().open);
+ assert(!tree(screen).some(el=>el.textContent==='3 из 3'));
+ store=original;
+ vm.runInContext('calendarToday()',ctx);
  assert.equal(cell(24).dataset.phase,'follicular');
  assert(tree(screen).some(el=>el.textContent==='Фолликулярная фаза'));
  cell(15).onclick();
