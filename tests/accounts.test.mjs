@@ -96,6 +96,7 @@ for(const asset of ['unlimited-void.mp4','chimera-garden.mp4','yuta-rika.mp4','b
 assert.match(readFileSync(new URL('../dist/index.html',import.meta.url),'utf8'),/data-mugen-cloud="true"/);
 const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
 const precache=readFileSync(new URL('../dist/sw.js',import.meta.url),'utf8');
+assert.match(precache,/mugen-media-[0-9a-f]{20}/);
 for(const asset of ['sync.js','app.js','style.css','home.js','passkey.js','pin.js','reminders.js']){
  const ref=html.split('"').find(x=>x.startsWith(asset+'?v='));
  assert(ref && precache.includes("'./"+ref+"'"));

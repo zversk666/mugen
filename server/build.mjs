@@ -26,6 +26,11 @@ for(const asset of ['app.js','sync.js','home.js','passkey.js','pin.js','reminder
  cloud=cloud.replace('"'+asset+'"','"'+versioned+'"');
  sw=sw.replace("'./"+asset+"'","'./"+versioned+"'");
 }
+const media=createHash('sha256');
+for(const file of files.filter(path=>path.startsWith('assets/')).sort()){
+ media.update(file).update(createHash('sha256').update(readFileSync(join(out,file))).digest());
+}
+sw=sw.replace(/mugen-media-v[\d.]+/,'mugen-media-'+media.digest('hex').slice(0,20));
 writeFileSync(page,cloud);
 writeFileSync(worker,sw);
 console.log('Cloudflare static assets ready: '+files.length+' files.');

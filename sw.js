@@ -1,4 +1,87 @@
-const CACHE='mugen-shell-v20.1';const ASSETS=['./','./index.html','./style.css','./app.js','./sync.js','./home.js','./passkey.js','./pin.js','./reminders.js','./manifest.webmanifest','./icon.svg','./assets/shrine.webp','./assets/sukuna-sign.mp4','./assets/unlimited-void.mp4','./assets/chimera-garden.mp4','./assets/yuta-rika.mp4','./assets/black-flash.mp4','./assets/dogs.webp','./assets/pool.webp','./assets/shadows.svg','./assets/roses.webp','./assets/nails.webp','./assets/resonance.svg','./assets/itadori-eyes.webp','./assets/lightning.webp','./assets/fist.webp','./assets/yuta-rika.webp','./assets/love-domain.webp','./assets/love-katana.webp','./assets/calendar/sukuna.webp','./assets/calendar/gojo.webp','./assets/calendar/itadori.webp','./assets/day-art/sukuna.webp','./assets/day-art/gojo.webp','./assets/day-art/nobara.webp','./assets/day-art/megumi.webp'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('mugen-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>{const url=new URL(e.request.url);if(e.request.method!=='GET'||url.origin!==self.location.origin||url.pathname==='/api'||url.pathname.startsWith('/api/'))return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request).then(r=>r||(e.request.mode==='navigate'?caches.match('./index.html'):Response.error()))))});
+const CACHE='mugen-shell-v21.0';
+// Cloudflare builds replace this suffix with a digest of the published media.
+const MEDIA_CACHE='mugen-media-v21.0';
+const SHELL=[
+ './',
+ './index.html',
+ './style.css',
+ './app.js',
+ './sync.js',
+ './home.js',
+ './passkey.js',
+ './pin.js',
+ './reminders.js',
+ './manifest.webmanifest',
+ './icon.svg'
+];
+const MEDIA=[
+ './assets/shrine.webp',
+ './assets/sukuna-sign.mp4',
+ './assets/unlimited-void.mp4',
+ './assets/chimera-garden.mp4',
+ './assets/yuta-rika.mp4',
+ './assets/black-flash.mp4',
+ './assets/dogs.webp',
+ './assets/pool.webp',
+ './assets/shadows.svg',
+ './assets/roses.webp',
+ './assets/nails.webp',
+ './assets/resonance.svg',
+ './assets/itadori-eyes.webp',
+ './assets/lightning.webp',
+ './assets/fist.webp',
+ './assets/yuta-rika.webp',
+ './assets/love-domain.webp',
+ './assets/love-katana.webp',
+ './assets/calendar/sukuna.webp',
+ './assets/calendar/gojo.webp',
+ './assets/calendar/itadori.webp',
+ './assets/day-art/sukuna.webp',
+ './assets/day-art/gojo.webp',
+ './assets/day-art/nobara.webp',
+ './assets/day-art/megumi.webp'
+];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const shell=await caches.open(CACHE);
+ await shell.addAll(SHELL);
+ const media=await caches.open(MEDIA_CACHE);
+ const stored=new Set((await media.keys()).map(request=>request.url));
+ const missing=MEDIA.filter(path=>!stored.has(new URL(path,self.registration.scope).href));
+ if(missing.length)await media.addAll(missing);
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ const obsolete=(await caches.keys()).filter(name=>
+  (name.startsWith('mugen-shell-')&&name!==CACHE)||
+  (name.startsWith('mugen-media-')&&name!==MEDIA_CACHE));
+ await Promise.all(obsolete.map(name=>caches.delete(name)));
+})()));
+let staticFiles;
+async function cached(request,cacheName){
+ try{return await caches.match(request,{cacheName})}catch{return undefined}
+}
+async function respond(request,cacheName){
+ if(cacheName){
+  const hit=await cached(request,cacheName);
+  if(hit)return hit;
+ }
+ try{return await fetch(request)}
+ catch{
+  if(request.mode==='navigate')return await cached('./index.html',CACHE)||Response.error();
+  return await cached(request,CACHE)||Response.error();
+ }
+}
+self.addEventListener('fetch',event=>{
+ const request=event.request,url=new URL(request.url);
+ if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname==='/api'||url.pathname.startsWith('/api/'))return;
+ // Never serve a complete cached file for a partial request.
+ if(request.headers?.has('range'))return;
+ if(!staticFiles){
+  staticFiles=new Map();
+  for(const path of MEDIA)staticFiles.set(new URL(path,self.registration.scope).href,MEDIA_CACHE);
+  for(const path of SHELL)if(path.includes('?v='))staticFiles.set(new URL(path,self.registration.scope).href,CACHE);
+ }
+ event.respondWith(respond(request,staticFiles.get(url.href)));
+});
 
 self.addEventListener('push',event=>event.waitUntil((async()=>{
  let body='У тебя напоминание';
