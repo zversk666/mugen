@@ -14,6 +14,7 @@ const accountMessages=new Map([
  ['#account-token-request','Сервис входа не принял формат запроса токена. Нужна проверка настроек MUGEN.'],
  ['#account-token-busy','Сервис входа временно недоступен или ограничил запросы. Попробуй позже.'],
  ['#account-token-timeout','Сервер MUGEN не дождался ответа при обмене кода. Попробуй позже.'],
+ ['#account-token-redirect','Сервис входа перенаправил запрос токена. MUGEN остановил вход для защиты данных.'],
  ['#account-token-network','Сервер MUGEN не смог связаться с сервисом входа. Попробуй позже.'],
  ['#account-token-rejected','Сервис входа отклонил запрос токена без известной причины.'],
  ['#account-token-format','Сервис входа вернул ответ без корректного токена.'],
@@ -39,7 +40,7 @@ function mugenCloudAccountPanel(root){
  }
  const panel=mugenNode('section','settings-group cloud-account'),status=mugenNode('p','home-muted','Проверка сервера…');
  status.setAttribute('role','status');
- panel.append(mugenNode('h2','','Аккаунт и синхронизация'),mugenNode('small','home-muted','MUGEN 15.1.2 · Cloudflare'),mugenNode('p','home-muted','Вход по желанию. Дневник хранится на этом устройстве. Вход и выход не переносят и не удаляют записи.'),status);
+ panel.append(mugenNode('h2','','Аккаунт и синхронизация'),mugenNode('small','home-muted','MUGEN 15.1.3 · Cloudflare'),mugenNode('p','home-muted','Вход по желанию. Дневник хранится на этом устройстве. Вход и выход не переносят и не удаляют записи.'),status);
  const actions=mugenNode('div','home-form');
  const retry=mugenButton('Проверить подключение',()=>check());
  const result=accountReturn;

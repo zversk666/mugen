@@ -40,7 +40,7 @@ assert.equal(await lookupSession(DB,request('/api/session',{Cookie:SESSION_COOKI
 assert.equal((await lookupSession(DB,request('/api/session',{Cookie:cookie}))).id,first);
 
 const health=await api('/api/health');
-assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.1.2',authentication:'not_configured',syncAvailable:false});
+assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.1.3',authentication:'not_configured',syncAvailable:false});
 assert.match(health.headers.get('Cache-Control'),/no-store/);
 assert.equal(health.headers.get('Access-Control-Allow-Origin'),null);
 const guest=await api('/api/session');
@@ -113,7 +113,7 @@ let calls=0, client='wrong', challenge;
 const realFetch=globalThis.fetch;
 globalThis.fetch=async (url,options)=>{
  calls++;
- assert.equal(options.redirect,'error');
+ assert.equal(options.redirect,'manual');
  if(url==='https://oauth.yandex.ru/token'){
   assert.equal(options.method,'POST');
   assert.equal(typeof options.body,'string');
@@ -175,6 +175,26 @@ try{
  const b=await login('; '+a);
  delete env.YANDEX_CLIENT_SECRET;
  const mock=globalThis.fetch;
+ // Regression: a Workers runtime without fetch_redirect_error rejects 'error'
+ // before dispatch. Check both endpoints and never follow a Location.
+ for (const step of ['token','profile']) {
+  for (const status of [301,302,303,307,308]) {
+   const urls=[];
+   globalThis.fetch=async(url,options)=>{
+    if(options.redirect==='error')throw new TypeError('unsupported redirect mode');
+    assert.equal(options.redirect,'manual');
+    urls.push(url);
+    if(step==='profile' && urls.length===1)return Response.json({access_token:'testtoken'});
+    return new Response(null,{status,headers:{Location:'https://other.example/private'}});
+   };
+   const res=await (await initiate())(query);
+   await failure(res,step==='token'?'token-redirect':'profile');
+   assert.deepEqual(urls,step==='token'?['https://oauth.yandex.ru/token']:
+    ['https://oauth.yandex.ru/token','https://login.yandex.ru/info?format=json']);
+   assert.equal(res.headers.getSetCookie().length,1);
+   assert(!JSON.stringify([...res.headers]).includes('other.example'));
+  }
+ }
  for(const [reason,response] of [
   ['client',()=>Response.json({error:'invalid_client',error_description:'sensitive-payload'},{status:401})],
   ['grant',()=>Response.json({error:'invalid_grant'},{status:400})],
@@ -222,7 +242,7 @@ const beforeGoogle=rowCount('accounts');
 let requests=0,mode='ok',expectedChallenge;
 globalThis.fetch=async (url,options)=>{
  requests++;
- assert.equal(options.redirect,'error');
+ assert.equal(options.redirect,'manual');
  if(url==='https://oauth2.googleapis.com/token'){
   assert.equal(options.method,'POST');
   const body=new URLSearchParams(options.body);
