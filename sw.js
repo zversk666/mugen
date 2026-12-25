@@ -1,4 +1,4 @@
-const CACHE='mugen-shell-v22.1.2';
+const CACHE='mugen-shell-v22.2';
 // Cloudflare builds replace this suffix with a digest of the published media.
 const MEDIA_CACHE='mugen-media-v21.0';
 const SHELL=[
@@ -12,7 +12,7 @@ const SHELL=[
  './pin.js',
  './reminders.js',
  './manifest.webmanifest',
- './icon.svg'
+ './icon.svg','./gojo-180.png','./gojo-192.png','./gojo-512.png'
 ];
 const MEDIA=[
  './assets/shrine.webp',
@@ -105,7 +105,7 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
   if(prefs.diary)parts.push('Время заполнить дневник.');
   if(parts.length)body=parts.join(' ');
  }catch{}
- await self.registration.showNotification(title,{body,tag:'mugen-reminder'});
+ await self.registration.showNotification(title,{body,icon:'./gojo-192.png',tag:'mugen-reminder'});
  if(scheduledDay){
   try{await (await caches.open('mugen-reminders-v1')).put('./reminder-last-day',new Response(scheduledDay))}catch{}
  }
