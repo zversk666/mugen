@@ -417,18 +417,32 @@ function mugenObservationLabels(entry,catalog){
  }
  return group;
 }
-function mugenPurpleRing(ring){
+function mugenCycleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
+ const root=document.documentElement;
+ const shrine=root.dataset.shrine==='on';
  let timer=null,origin=null,active=false;
- const allowed=()=>{const a=storage.read()?.appearance||{};return a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+ const allowed=()=>{const a=storage.read()?.appearance||{};return (!shrine||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
  const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
- function play(){cancel();if(active||!ring.isConnected||!allowed())return;active=true;const effect=mugenNode('span','hollow-purple');effect.setAttribute('aria-hidden','true');effect.dataset.level=storage.read()?.appearance?.motion||'normal';for(const cls of ['purple-blue','purple-red','purple-core','purple-wave'])effect.append(mugenNode('span',cls));ring.append(effect);setTimeout(()=>{effect.remove();active=false},1550)}
+ function play(){
+  cancel();
+  if(active||!ring.isConnected||!allowed())return;
+  active=true;
+  const effect=mugenNode('span',shrine?'shrine-domain':'hollow-purple');
+  effect.setAttribute('aria-hidden','true');
+  effect.dataset.level=storage.read()?.appearance?.motion||'normal';
+  if(!shrine){
+   for(const cls of ['purple-blue','purple-red','purple-core','purple-wave'])effect.append(mugenNode('span',cls));
+  }
+  ring.append(effect);
+  setTimeout(()=>{effect.remove();active=false},1550);
+ }
  ring.addEventListener('pointerdown',e=>{cancel();if(!e.isPrimary||e.button!==0||!allowed())return;origin=[e.clientX,e.clientY];timer=setTimeout(play,1000)});
  ring.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel()});
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
  ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
  ring.addEventListener('click',e=>{if(active)e.preventDefault()});
- ring.title='Удерживай для Пурпурного';
+ ring.title=shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
  ring.mugenEffect=e=>{if(allowed()){e.preventDefault();play()}};
 }
 function mugenHomeFace(item){
@@ -543,7 +557,7 @@ function renderMugenHome(root){
   if(!cycle.progress)ring.classList.add('today-unknown');
   const center=mugenNode('span','home-orbit-center');
   center.append(mugenNode('strong','home-day',cycle.day===null?'—':String(cycle.day)),mugenNode('span','home-ring-label',cycle.phase==='overdue'?'Дней с начала':'День цикла'));
-  ring.append(center);mugenPurpleRing(ring);
+  ring.append(center);mugenCycleRing(ring);
   hero.addEventListener('keydown',e=>{
    if(e.shiftKey&&e.key==='Enter'&&!e.repeat)ring.mugenEffect?.(e);
   });

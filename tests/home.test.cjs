@@ -291,6 +291,7 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  assert.equal(control().checked,true);
  for(const name of ['Зловещее святилище','Десять теней','Резонанс','Чёрная вспышка','Нейтральная','Истинная взаимная любовь']){
   tile(name).onclick();assert.equal(root.dataset.infinity,'off');
+  assert.equal(root.dataset.shrine,name==='Зловещее святилище'?'on':'off');
  }
  tile('Бесконечность').onclick();
  assert.equal(root.dataset.infinity,'on');
@@ -352,3 +353,24 @@ assert(!signed);
 assert(!tree(screen).some(n=>n.textContent==='Активные сеансы'));
 assert(tree(screen).some(n=>n.textContent==='Войти с Яндекс ID'));
 ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==='Проверить подключение').onclick();await new Promise(r=>setImmediate(r));assert(tree(screen).some(n=>n.textContent==='Сервер недоступен. Дневник работает локально.'));assert.equal(JSON.stringify(store),snapshot);delete doc.documentElement.dataset.mugenCloud;store={};vm.runInContext('onboarding()',ctx);assert.equal(nav.hidden,true);console.log('PASS: date arithmetic, overdue, unknown, update settings, period start, daily log persistence, unchanged theme and backup reminder, encryption roundtrip including daily entry, onboarding access.');})().catch(err=>{console.error(err);process.exit(1)});
+{
+ const before=store,root=doc.documentElement;
+ const ring=new Node('span'),handlers={};
+ ring.addEventListener=(name,fn)=>handlers[name]=fn;
+ let pending;
+ ctx.window={matchMedia:()=>({matches:false})};
+ ctx.setTimeout=(fn,ms)=>{if(ms===1000)pending=fn};
+ ctx.clearTimeout=()=>{pending=null};
+ store={...before,theme:1,appearance:{easter:true}};
+ root.dataset.shrine='on';
+ root.dataset.infinityPower='normal';
+ ctx.testRing=ring;
+ vm.runInContext('mugenCycleRing(testRing)',ctx);
+ const down=()=>handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
+ down();handlers.pointermove({clientX:5,clientY:25});assert.equal(pending,null);
+ root.dataset.infinityPower='save';down();assert.equal(pending,null);
+ root.dataset.infinityPower='normal';store.appearance.easter=false;down();assert.equal(pending,null);
+ store.appearance.easter=true;down();pending();
+ assert.equal(ring.children[0].className,'shrine-domain');
+ store=before;
+}
