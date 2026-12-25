@@ -1,4 +1,4 @@
-const CACHE='mugen-shell-v23.0';
+const CACHE='mugen-shell-v1.0.0';
 // Cloudflare builds replace this suffix with a digest of the published media.
 const MEDIA_CACHE='mugen-media-v21.0';
 const ICON_CACHE='mugen-icons-v1';

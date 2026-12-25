@@ -125,6 +125,8 @@ assert.equal(localProfile.find('Способы входа').parentNode.open,fals
 assert.equal(byLabel(localProfile,'Отвязать Яндекс ID').disabled,true);
 assert.equal(localProfile.find('Синхронизация и безопасность').parentNode.open,false);
 assert.equal(localProfile.find('Резервные копии').parentNode.open,false);
+assert(localProfile.find('MUGEN 1.0.0 · Cloudflare'));
+assert.equal(localProfile.find('О приложении').parentNode.open,false);
 assert.equal(byClass(localProfile,'profile-face').src,'./assets/day-art/sukuna.webp');
 assert.equal(byClass(localProfile,'profile-sync').textContent,'Синхронизация выключена');
 assert.equal(byClass(localProfile,'profile-card').dataset.rank,'0');
