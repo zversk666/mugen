@@ -632,21 +632,102 @@ function renderMugenDiary(root,today=mugenDay(),onSaved=null){
 }
 function homeMessage(message,error=false){const e=mugenNode('p','home-feedback'+(error?' is-error':''),message);e.setAttribute('role','status');screen.prepend(e)}
 
-let calendarMonth=null,calendarSelected=null;
+let calendarMonth=null,calendarSelected=null,calendarFocus=null;
+function calendarToday(){
+ calendarFocus=mugenDay();
+ calendarMonth=calendarFocus.slice(0,7);
+ calendarSelected=null;
+ show(1);
+}
+function calendarSwipe(grid,move){
+ let start=null;
+ grid.addEventListener('touchstart',e=>{
+  start=e.touches.length===1?e.touches[0]:null;
+ },{passive:true});
+ grid.addEventListener('touchcancel',()=>{start=null});
+ grid.addEventListener('touchend',e=>{
+  const from=start;
+  start=null;
+  if(!from||e.touches.length)return;
+  const to=e.changedTouches[0],dx=to.clientX-from.clientX,dy=to.clientY-from.clientY;
+  if(Math.abs(dx)<48||Math.abs(dx)<1.6*Math.abs(dy))return;
+  if(e.cancelable)e.preventDefault();
+  move(dx<0?1:-1);
+ },{passive:false});
+}
 function renderMugenCalendar(root){
- const today=mugenDay(),data=storage.read()||{};
- root.className='home-dashboard';root.style.setProperty('--phase','var(--accent)');
+ const today=mugenDay(),data=storage.read()||{},info=mugenDayInfo(data,today);
+ root.className='home-dashboard today-dashboard calendar-dashboard';
+ root.style.setProperty('--phase','var(--accent)');
  if(!calendarMonth)calendarMonth=today.slice(0,7);
+ if(!calendarFocus||!calendarFocus.startsWith(calendarMonth))
+  calendarFocus=today.startsWith(calendarMonth)?today:calendarMonth+'-01';
  const first=mugenOrdinal(calendarMonth+'-01'),date=new Date(first*86400000),year=date.getUTCFullYear(),month=date.getUTCMonth();
  const panel=mugenNode('section','card calendar-panel'),head=mugenNode('div','calendar-head');
- function move(n){const d=new Date(Date.UTC(year,month+n,1));calendarMonth=d.toISOString().slice(0,7);calendarSelected=null;show(1)}
- head.append(mugenButton('‹',()=>move(-1)),mugenNode('h2','',date.toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'})),mugenButton('›',()=>move(1)));panel.append(head);
- const grid=mugenNode('div','calendar-grid');for(const day of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'])grid.append(mugenNode('span','calendar-weekday',day));
+ function move(n){
+  const d=new Date(Date.UTC(year,month+n,1));
+  calendarMonth=d.toISOString().slice(0,7);
+  calendarSelected=null;
+  show(1);
+  const next=screen.querySelector?.('.calendar-grid');
+  if(next?.animate&&data.appearance?.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+   next?.animate?.([{opacity:.55,transform:'translateX('+n*14+'px)'},{opacity:1,transform:'none'}],{duration:190,easing:'ease-out'});
+ }
+ const prev=mugenButton('‹',()=>move(-1),'month-arrow'),next=mugenButton('›',()=>move(1),'month-arrow');
+ prev.setAttribute('aria-label','Предыдущий месяц');
+ next.setAttribute('aria-label','Следующий месяц');
+ head.append(prev,mugenNode('h2','',date.toLocaleDateString('ru-RU',{month:'long',timeZone:'UTC'})+' '+year),next);
+ panel.append(head);
+ const grid=mugenNode('div','calendar-grid');
+ calendarSwipe(grid,move);
+ for(const day of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'])grid.append(mugenNode('span','calendar-weekday',day));
  const offset=(date.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
  for(let i=0;i<offset;i++)grid.append(mugenNode('span'));
- const info=mugenDayInfo(data,today);
- for(let i=1;i<=days;i++){const key=mugenDate(first+i-1),v=info(key),forecast=!v.actual&&['start','period','follicular','ovulation','luteal'].includes(v.phase);const btn=mugenButton(String(i),()=>{calendarSelected=key;show(1)},'calendar-day'+(v.actual||v.logged?' actual':forecast?' forecast':'')+(key===today?' today':'')+(key===calendarSelected?' selected':''));btn.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);btn.setAttribute('aria-label',mugenPretty(key)+(v.actual?', отметка менструации':forecast?', прогноз: '+mugenPhaseInfo[v.phase][0]:'')+(v.logged?', есть запись':''));if(v.actual||forecast)btn.append(calendarIcon(v.phase,'calendar-mark'));if(v.logged)btn.append(calendarIcon('log','calendar-log'));grid.append(btn);}
- panel.append(grid,mugenNode('p','home-disclaimer','Сплошной контур — сохранённые отметки; пунктир — прогноз. Кулак — запись. Фазы приблизительны.'),mugenButton('Сегодня',()=>{calendarMonth=today.slice(0,7);calendarSelected=today;show(1)}));root.append(panel);
+ const legend=mugenNode('div','calendar-legend');
+ for(const [kind,label] of [['actual','Отметка'],['forecast','Прогноз'],['log','Запись']]){
+  const item=mugenNode('span','',label);
+  item.prepend(kind==='log'?calendarIcon('log','calendar-log'):mugenNode('i',kind));
+  legend.append(item);
+ }
+ panel.append(grid,legend);
+ const summary=mugenNode('section','card calendar-summary');
+ summary.setAttribute('aria-live','polite');
+ root.append(panel,summary);
+ let active;
+ function select(key,btn){
+  active?.setAttribute('aria-pressed','false');
+  active=btn;
+  active.setAttribute('aria-pressed','true');
+  calendarFocus=key;
+  const v=info(key),prior=mugenStarts(data,today).filter(s=>s<=key).pop();
+  const [title,,color]=mugenPhaseInfo[v.phase];
+  const label=v.actual?(prior===key?mugenPhaseInfo.start[0]:'Отмечена менструация'):
+   v.phase==='start'?'Прогноз начала менструации':title;
+  const hero=mugenNode('div','calendar-hero');
+  hero.style.setProperty('--day-color',color);
+  hero.append(mugenNode('h2','',mugenPretty(key)),mugenNode('strong','',label));
+  if(key>today)hero.append(mugenNode('span','','Будущая дата · только прогноз'));
+  else{
+   if(prior)hero.append(mugenNode('span','',(mugenOrdinal(key)-mugenOrdinal(prior)+1)+'-й день цикла'));
+   hero.append(mugenButton('Открыть дневник',()=>{calendarSelected=key;show(1)},'calendar-open'));
+  }
+  summary.replaceChildren(hero);
+  mugenDayArtwork(hero,v.phase,true);
+ }
+ for(let i=1;i<=days;i++){
+  const key=mugenDate(first+i-1),v=info(key);
+  const forecast=!v.actual&&['start','period','follicular','ovulation','luteal'].includes(v.phase);
+  const btn=mugenButton(String(i),()=>select(key,btn),'calendar-day'+(v.actual?' actual':forecast?' forecast':'')+(key===today?' today':''));
+  btn.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);
+  btn.setAttribute('aria-pressed','false');
+  if(key===today)btn.setAttribute('aria-current','date');
+  btn.setAttribute('aria-label',mugenPretty(key)+(v.actual?', отметка менструации':forecast?', прогноз: '+(v.phase==='start'?'начало менструации':mugenPhaseInfo[v.phase][0]):'')+(v.logged?', есть запись':''));
+  if(v.actual||forecast)btn.append(calendarIcon(v.phase,'calendar-mark'));
+  if(v.logged)btn.append(calendarIcon('log','calendar-log'));
+  grid.append(btn);
+  if(key===calendarFocus)select(key,btn);
+ }
+ root.append(mugenNode('p','home-disclaimer','Фазы цикла и даты прогноза приблизительны.'));
  if(calendarSelected){const key=calendarSelected,v=info(key),dialog=mugenNode('dialog','day-dialog'),detail=mugenNode('section','day-sheet'),head=mugenNode('div','day-sheet-head');dialog.setAttribute('aria-label','Карточка дня '+mugenPretty(key));const close=()=>{calendarSelected=null;dialog.close();show(1)};head.append(mugenNode('h2','',mugenPretty(key)),mugenButton('×',close,'day-close'));detail.append(head);const banner=mugenNode('div','day-banner');banner.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);banner.append(calendarIcon(v.phase,'calendar-mark'),mugenNode('p','',v.actual?'Отмечена менструация':mugenPhaseInfo[v.phase][0]));detail.append(banner);mugenDayArtwork(banner,v.phase);if(key<=today){renderMugenDiary(detail,key,()=>{calendarSelected=null;dialog.close();show(1);homeMessage('Запись сохранена.')});}else detail.append(mugenNode('p','','Будущая дата — только прогноз.'));detail.append(mugenButton('Закрыть карточку',close));dialog.append(detail);root.append(dialog);dialog.addEventListener('cancel',e=>{e.preventDefault();close()});dialog.addEventListener('click',e=>{if(e.target===dialog)close()});root.mugenOpenDialog=()=>{if(dialog.isConnected&&!dialog.open)dialog.showModal()};}
 }
 

@@ -62,10 +62,41 @@ const megumi=vm.runInContext('calendarIcon("luteal","calendar-mark")',ctx);
 assert.match(megumi.innerHTML,/<svg /);assert.equal(megumi.children.length,0);
 vm.runInContext('show(1)',ctx);
 assert(tree(screen).some(n=>n.className==='calendar-mark'&&n.children[0]?.src.endsWith('sukuna.webp')));
+{
+ const cell=n=>tree(screen).find(el=>el.className?.startsWith('calendar-day')&&el.textContent===String(n));
+ const click=label=>tree(screen).find(el=>el.textContent===label).onclick();
+ assert.equal(cell(24).attrs['aria-current'],'date');
+ cell(15).onclick();
+ assert(tree(screen).some(el=>el.textContent==='Начало менструации'));
+ cell(26).onclick();
+ assert(!tree(screen).some(el=>el.textContent==='Открыть дневник'));
+ assert(tree(screen).some(el=>el.textContent==='Будущая дата · только прогноз'));
+ const handlers={};
+ ctx.touchGrid={addEventListener:(name,fn)=>handlers[name]=fn};
+ vm.runInContext('calendarSwipe(touchGrid,n=>{globalThis.direction=n})',ctx);
+ for(const [x,y,expected] of [[100,220,undefined],[110,105,undefined],[40,105,1],[220,105,-1]]){
+  handlers.touchstart({touches:[{clientX:140,clientY:100}]});
+  handlers.touchend({touches:[],changedTouches:[{clientX:x,clientY:y}]});
+  assert.equal(ctx.direction,expected);
+ }
+ click('›');
+ assert.equal(vm.runInContext('calendarFocus',ctx),'2027-01-01');
+ assert(!tree(screen).some(el=>el.textContent==='Начало менструации'));
+ click('‹');
+ assert.equal(cell(24).attrs['aria-pressed'],'true');
+ click('‹');
+ assert.equal(cell(31),undefined);
+ click('Сегодня');
+ assert.equal(vm.runInContext('calendarFocus',ctx),'2026-12-24');
+}
 vm.runInContext('show(0)',ctx);
 
 vm.runInContext('show(2)',ctx);tree(screen).find(n=>n.textContent==='Новая запись').onclick();const form=tree(screen).find(n=>n.tagName==='form'&&tree(n).some(x=>x.tagName==='textarea'));const selects=tree(form).filter(n=>n.tagName==='select');selects[0].value='Слабые';selects[1].value='0';tree(form).find(n=>n.attrs?.['aria-label']==='Спокойное').onclick();tree(form).find(n=>n.tagName==='textarea').value='Проверка';form.onsubmit({preventDefault(){}});assert.equal(store.entries['2026-12-24'].note,'Проверка');assert.equal(store.entries['2026-12-24'].pain,0);assert.equal(store.entries['2026-12-24'].mood,'Спокойное');assert.equal(store.theme,2);assert.equal(store.backupReminderDays,7);
-vm.runInContext('show(1)',ctx);const dayCell=tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24');assert(dayCell.attrs['aria-label'].includes('есть запись'));assert(dayCell.children.some(n=>n.className==='calendar-log'&&n.children[0].src.endsWith('itadori.webp')));dayCell.onclick();assert(tree(screen).find(n=>n.tagName==='dialog').open);assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'Проверка');tree(screen).find(n=>n.textContent==='Закрыть карточку').onclick();assert(!tree(screen).some(n=>n.tagName==='dialog'));
+vm.runInContext('show(1)',ctx);const dayCell=tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24');assert(dayCell.attrs['aria-label'].includes('есть запись'));assert(dayCell.children.some(n=>n.className==='calendar-log'&&n.children[0].src.endsWith('itadori.webp')));dayCell.onclick();
+assert.equal(dayCell.attrs['aria-pressed'],'true');
+assert(!tree(screen).some(n=>n.tagName==='dialog'));
+assert(tree(screen).some(n=>n.textContent==='10-й день цикла'));
+tree(screen).find(n=>n.textContent==='Открыть дневник').onclick();assert(tree(screen).find(n=>n.tagName==='dialog').open);assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'Проверка');tree(screen).find(n=>n.textContent==='Закрыть карточку').onclick();assert(!tree(screen).some(n=>n.tagName==='dialog'));
 vm.runInContext('show(2)',ctx);tree(screen).find(n=>n.textContent==='Запись за сегодня').onclick();assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'Проверка');vm.runInContext('show(0)',ctx);assert(!tree(screen).some(n=>n.tagName==='textarea'));
 const endField=()=>tree(screen).find(n=>n.className==='period-end-date');
 endField().value='2026-12-18';tree(screen).find(n=>n.textContent==='Отметить окончание').onclick();
@@ -88,7 +119,7 @@ tree(categories).find(n=>n.attrs?.['aria-label']==='Название новой 
 vm.runInContext('diaryEditing=null;show(2)',ctx);tree(screen).find(n=>n.textContent==='Запись за сегодня').onclick();tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').onclick();tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').onclick();tree(screen).find(n=>n.tagName==='form').onsubmit({preventDefault(){}});assert.deepEqual(store.entries['2026-12-24'].observations,[{category:'Сон',value:'Хороший'},{category:'Прогулка',value:'Была'}]);
 assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));let search=tree(screen).find(n=>n.attrs?.['aria-label']==='Поиск по записям');search.value='прогулка';search.oninput();assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));search.value='нет такого';search.oninput();assert(tree(screen).some(n=>n.textContent==='Записей не найдено.'));search.value='';search.oninput();
 vm.runInContext('show(4)',ctx);tree(screen).find(n=>n.attrs?.['aria-label']==='Скрыть категорию: Прогулка').onclick();vm.runInContext('statsTab=4;show(3)',ctx);assert(tree(screen).some(n=>n.attrs?.['aria-label']==='Прогулка: Была — 1'&&n.value===1));assert(tree(screen).some(n=>n.attrs?.['aria-label']==='Сон: Хороший — 1'&&n.value===1));
-vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24').onclick();assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').attrs['aria-pressed'],'true');assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').attrs['aria-pressed'],'true');
+vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24').onclick();tree(screen).find(n=>n.textContent==='Открыть дневник').onclick();assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').attrs['aria-pressed'],'true');assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').attrs['aria-pressed'],'true');
 
 
 (async()=>{const snapshot=JSON.stringify(store);let p=await vm.runInContext(`(async()=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey('test_password_only',salt);const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(storage.read())));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted))})()`,ctx);assert.equal(p,snapshot);vm.runInContext('show(4)',ctx);assert(!tree(screen).some(n=>n.className==='settings-group cloud-account'));let calls=[];ctx.fetch=async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({authenticated:false,availableProviders:[]})}};doc.documentElement.dataset.mugenCloud='true';vm.runInContext('show(4)',ctx);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/session');assert.equal(calls[0][1].body,undefined);assert.equal(calls[0][1].cache,'no-store');assert(tree(screen).some(n=>n.textContent==='Сервер доступен. Продолжаем в локальном режиме.'));assert.equal(JSON.stringify(store),snapshot);
