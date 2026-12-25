@@ -13,7 +13,13 @@ async function provider(url, options, exchange=false) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch(url, {...options, redirect:'error', signal:controller.signal});
+    // With our Workers compatibility date (2025-12-01), redirect:'error'
+    // throws before dispatch. Never forward a code, secret or bearer token.
+    const response = await fetch(url, {...options, redirect:'manual', signal:controller.signal});
+    if (response.status >= 300 && response.status < 400) {
+      if (exchange) throw new ExchangeError('redirect');
+      throw Error('profile redirect refused');
+    }
     if (!exchange) {
       if (!response.ok) throw Error('provider unavailable');
       return await response.json();
