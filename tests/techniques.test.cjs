@@ -30,8 +30,8 @@ function boot(blocked=false){
  return {ctx,document,screen,panel,ring,timers,appearance};
 }
 const {ctx,document:doc,screen,panel,ring,timers,appearance}=boot();
-assert(panel().includes('Открыто 0 из 9'));
-assert.equal(panel().filter(s=>s==='?').length,9);
+assert(panel().includes('Открыто 0 из 10'));
+assert.equal(panel().filter(s=>s==='?').length,10);
 assert(!panel().includes('Пурпурный'));
 const down=r=>r.handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
 const gojo=ring('infinity');
@@ -43,7 +43,7 @@ const slot=new Element();ctx.mugenResonance(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
-assert(panel().includes('Открыто 1 из 9'));
+assert(panel().includes('Открыто 1 из 10'));
 const reload=boot();
 assert(reload.panel().includes('Пурпурный'));
 reload.ring('infinity').mugenEffect({preventDefault(){}});
@@ -53,11 +53,11 @@ for(const id of ['shrine','shadows','resonance','flash','love']){
 }
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
-assert(boot().panel().includes('Открыто 6 из 9'));
+assert(boot().panel().includes('Открыто 6 из 10'));
 assert.equal(ring('neutral').handlers.pointerdown,undefined);
 const temp=boot(true);
 temp.ring('love').mugenEffect({preventDefault(){}});
-assert(temp.panel().includes('Открыто 1 из 9'));
+assert(temp.panel().includes('Открыто 1 из 10'));
 assert(temp.panel().some(s=>s?.includes('до перезагрузки')));
 console.log('PASS: techniques, cancellation, energy saver, neutral theme, persistence, deduplication and fallback');
 
@@ -109,7 +109,7 @@ console.log('PASS: techniques, cancellation, energy saver, neutral theme, persis
  now+=200;frame(now);assert(canvas.isConnected);
  now+=250;frame(now);assert(!canvas.isConnected);assert.equal(frame,null);
  assert.equal(saved.size,7);
- assert(boot().panel().includes('Открыто 7 из 9'));
+ assert(boot().panel().includes('Открыто 7 из 10'));
  assert(boot().panel().includes('Пурпурный'));
  assert(boot().panel().includes('Бесконечность'));
  event('pointerdown');event('pointermove',240);event('pointercancel');
@@ -161,7 +161,7 @@ console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and 
  const layer=slot.children[0];
  assert(Math.abs(parseFloat(layer.style.width)-220)<.01);
  assert(Math.abs(parseFloat(layer.style.top)-(250-1200*220/729)*.46)<.01);
- assert(panel().includes('Открыто 8 из 9'));
+ assert(panel().includes('Открыто 8 из 10'));
  assert(boot().panel().includes('Шесть глаз'));
  tap();tap();assert.equal(slot.children.length,1);
  timers.get(3000)();
@@ -211,7 +211,7 @@ console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup
  hold();image.onload();
  const scene=body.children.at(-1);
  assert(scene.open);
- assert(panel().includes('Открыто 9 из 9'));
+ assert(panel().includes('Открыто 9 из 10'));
  assert(boot().panel().includes('Необъятная пустота'));
  scene.handlers.click({detail:1});assert(scene.open);
  scene.handlers.pointerdown();scene.handlers.click({detail:1});
@@ -226,3 +226,30 @@ console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup
  assert.equal(saved.size,9);
 }
 console.log('PASS: logo hold, load failure, lock, dismissal, timeout, hidden page and ninth discovery');
+{
+ const {ctx,appearance,timers,panel}=boot();
+ const hero=new Element(),img={getBoundingClientRect:()=>({left:140,right:350,top:0,bottom:210})};
+ hero.classList={contains:cls=>cls==='today-hero'};
+ hero.getBoundingClientRect=()=>({top:0});
+ hero.querySelector=q=>q==='.today-next'?{getBoundingClientRect:()=>({top:170})}:null;
+ ctx.mugenDismantle(hero,img);
+ const event=(type,x,y,excluded=false)=>hero.handlers[type]({clientX:x,clientY:y,isPrimary:true,button:0,pointerId:1,target:{closest:()=>excluded}});
+ const down=()=>event('pointerdown',180,120);
+ down();event('pointermove',185,65);event('pointerup',245,60);
+ down();event('pointerup',245,118);
+ down();event('pointercancel');event('pointerup',245,80);
+ event('pointerdown',180,120,true);event('pointerup',245,80);
+ appearance.easter=false;down();event('pointerup',245,80);appearance.easter=true;
+ assert.equal(saved.size,9);
+ down();event('pointermove',245,80);event('pointerup',250,75);
+ assert.equal(hero.children[0].children.length,3);
+ assert(panel().includes('Открыто 10 из 10'));
+ assert(boot().panel().includes('Рассечение'));
+ let blocked=0;
+ const click=()=>hero.handlers.click({detail:1,preventDefault(){blocked++}});
+ click();click();assert.equal(blocked,1);
+ hero.children[0].remove=()=>hero.children.pop();
+ timers.get(1050)();assert.equal(hero.children.length,0);
+ hero.handlers.keydown({shiftKey:true,key:'ArrowDown',preventDefault(){}});
+ assert.equal(hero.children.length,1);
+}
