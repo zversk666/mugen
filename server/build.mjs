@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../',import.meta.url));
 const out = join(root,'dist');
 const files = [
  'index.html','app.js','sync.js','home.js','passkey.js','pin.js','reminders.js','style.css','sw.js','manifest.webmanifest','icon.svg','assets/shrine.webp','assets/unlimited-void.webp','assets/dogs.webp','assets/pool.webp','assets/shadows.svg','assets/roses.webp','assets/nails.webp','assets/resonance.svg','assets/itadori-eyes.webp','assets/lightning.webp','assets/fist.webp','assets/yuta-rika.webp','assets/love-domain.webp','assets/love-katana.webp',
- ...['sukuna','gojo','nobara','itadori'].map(name=>'assets/calendar/'+name+'.webp'),
+ ...['sukuna','gojo','itadori'].map(name=>'assets/calendar/'+name+'.webp'),
  ...['sukuna','gojo','nobara','megumi'].map(name=>'assets/day-art/'+name+'.webp')
 ];
 // Only publish this allowlist; never publish server source, configuration or secrets.

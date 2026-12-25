@@ -427,7 +427,7 @@ const mugenTechniques=[
  {id:'dismantle',name:'Рассечение',who:'Сукуна',description:'Проведи по диагонали по портрету Сукуны на главной. Три алых разреза на мгновение рассекают пространство.'},
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
- {id:'resonance',name:'Резонанс',who:'Нобара',description:'Удар молотка по гвоздям вызывает волну проклятой энергии.'},
+ {id:'copy',name:'Копирование',who:'Юта',description:'Коснись иллюстрации Юты в карточке дня. По обе стороны от портрета появятся две катаны.'},
  {id:'flash',name:'Чёрная вспышка',who:'Итадори',description:'От точки удара расходятся чёрные молнии.'},
  {id:'love',name:'Истинная взаимная любовь',who:'Юта',description:'На мгновение открывается территория Юты.'}
 ];
@@ -435,7 +435,8 @@ const techniquePrefix='mugen:technique:v1:';
 const temporaryTechniques=new Set();
 function mugenDiscovered(id){
  if(temporaryTechniques.has(id))return true;
- try{return localStorage.getItem(techniquePrefix+id)==='1'}catch{return false}
+ try{return localStorage.getItem(techniquePrefix+id)==='1'||
+  (id==='copy'&&localStorage.getItem(techniquePrefix+'resonance')==='1')}catch{return false}
 }
 function mugenDiscover(technique,host=screen){
  if(!technique||mugenDiscovered(technique.id))return;
@@ -455,6 +456,7 @@ function mugenTechniquePanel(section){
  section.append(count,meter);
  if(found.length<mugenTechniques.length){
   section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
+  if(!mugenDiscovered('copy'))section.append(mugenNode('p','home-muted','В календаре открой карточку дня возможной овуляции и коснись стандартной иллюстрации Юты.'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
   if(!mugenDiscovered('six-eyes'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Годзё на главной или в календаре. На главной также работает Shift + ↑.'));
   if(!mugenDiscovered('awakening'))section.append(mugenNode('p','home-muted','Удерживай стандартный портрет Сукуны на главной две секунды или нажми Shift + ↑ на карточке.'));
@@ -561,14 +563,15 @@ function mugenUnlimitedVoid(logo){
 function mugenCycleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
  const root=document.documentElement;
+ // Resonance remains an effect of the theme only.
  const technique=mugenTechniques.find(item=>root.dataset[item.id]==='on');
- if(!technique)return;
- const {id}=technique;
+ const id=root.dataset.resonance==='on'?'resonance':technique?.id;
+ if(!id)return;
  let active=false;
  function play(){
   if(active||!ring.isConnected||!mugenEffectsAllowed())return;
   active=true;
-  mugenDiscover(technique);
+  if(id!=='resonance')mugenDiscover(technique);
   if(id==='flash'){
    const impact=mugenFlashEffect(storage.read()?.appearance||{});
    ring.append(impact);
@@ -1377,8 +1380,8 @@ function renderMugenCalendar(root){
  if(calendarSelected){const key=calendarSelected,v=info(key),dialog=mugenNode('dialog','day-dialog'),detail=mugenNode('section','day-sheet'),head=mugenNode('div','day-sheet-head');dialog.setAttribute('aria-label','Карточка дня '+mugenPretty(key));const close=()=>{calendarSelected=null;dialog.close();show(1)};head.append(mugenNode('h2','',mugenPretty(key)),mugenButton('×',close,'day-close'));detail.append(head);const banner=mugenNode('div','day-banner');banner.style.setProperty('--day-color',mugenPhaseInfo[v.phase][2]);banner.append(calendarIcon(v.phase,'calendar-mark'),mugenNode('p','',v.actual?'Отмечена менструация':mugenPhaseInfo[v.phase][0]));detail.append(banner);mugenDayArtwork(banner,v.phase);if(key<=today){renderMugenDiary(detail,key,()=>{calendarSelected=null;dialog.close();show(1);homeMessage('Запись сохранена.')});}else detail.append(mugenNode('p','','Будущая дата — только прогноз.'));detail.append(mugenButton('Закрыть карточку',close));dialog.append(detail);root.append(dialog);dialog.addEventListener('cancel',e=>{e.preventDefault();close()});dialog.addEventListener('click',e=>{if(e.target===dialog)close()});root.mugenOpenDialog=()=>{if(dialog.isConnected&&!dialog.open)dialog.showModal()};}
 }
 
-const calendarArt={"period":"<g fill=\"#e84b67\" stroke=\"#ffb0a5\" stroke-width=\".65\"><path d=\"M1 4Q6 -1 11 4Q6 8 1 4ZM13 4Q18 -1 23 4Q18 8 13 4ZM3 10Q7 6 11 10Q7 14 3 10ZM13 10Q17 6 21 10Q17 14 13 10Z\"/></g><g stroke=\"#280b19\" stroke-width=\"1.5\"><path d=\"M6 2v4M18 2v4M7 8v4M17 8v4\"/></g>","follicular":"<g fill=\"#eaf4ff\" stroke=\"#819ed8\" stroke-width=\".7\"><path d=\"M1 7Q6 1 11 7Q6 12 1 7ZM13 7Q18 1 23 7Q18 12 13 7Z\"/></g><g fill=\"#4aafff\" stroke=\"#c7f5ff\" stroke-width=\".7\"><circle cx=\"6\" cy=\"7\" r=\"3\"/><circle cx=\"18\" cy=\"7\" r=\"3\"/></g><g fill=\"#17386e\"><circle cx=\"6\" cy=\"7\" r=\"1.2\"/><circle cx=\"18\" cy=\"7\" r=\"1.2\"/></g>","ovulation":"<path d=\"M2 12L5 3 8 8 12 1 15 7 22 3 19 13\" fill=\"none\" stroke=\"#d880ff\" stroke-width=\"1\"/><g transform=\"rotate(-35 10 7)\" stroke=\"#ffccba\" stroke-width=\".6\"><rect x=\"8\" y=\"4\" width=\"3\" height=\"10\" rx=\"1\" fill=\"#a96c55\"/><rect x=\"4\" y=\"1\" width=\"11\" height=\"5\" rx=\"1\" fill=\"#a9a4bb\"/></g><path d=\"M18 3l-2 9m0-9h4M22 6l-2 7m0-7h4\" stroke=\"#f8d6ed\" stroke-width=\"1.2\"/>","luteal":"<g fill=\"#d9c4df\" stroke=\"#765b9d\" stroke-width=\".8\" stroke-linejoin=\"round\"><path d=\"M3 14L2 9 4 5 6 5 6 1Q8 0 9 2L10 6 12 4 14 6 15 2Q17 0 18 2L18 5 21 5 22 9 20 14 15 14 12 10 9 14Z\"/><path d=\"M4 8L10 10 15 6M20 8L14 10 9 6\" fill=\"none\"/></g>","log":"<path d=\"M2 9L5 2 9 4 12 1 14 4 20 2 17 7 22 9 16 11 18 14 10 12 5 14Z\" fill=\"#b51d42\" stroke=\"#ff7891\" stroke-width=\".8\"/><path d=\"M7 10V5Q8 3 10 5Q12 2 13 5Q15 3 16 6L17 9 14 12 9 12Z\" fill=\"#eac4ae\" stroke=\"#4e2531\" stroke-width=\".9\"/><path d=\"M10 5v3m3-3v3\" stroke=\"#75434a\" stroke-width=\".7\"/>"};
-const calendarImages={period:'sukuna',follicular:'gojo',ovulation:'nobara',log:'itadori'};
+const calendarArt={"period":"<g fill=\"#e84b67\" stroke=\"#ffb0a5\" stroke-width=\".65\"><path d=\"M1 4Q6 -1 11 4Q6 8 1 4ZM13 4Q18 -1 23 4Q18 8 13 4ZM3 10Q7 6 11 10Q7 14 3 10ZM13 10Q17 6 21 10Q17 14 13 10Z\"/></g><g stroke=\"#280b19\" stroke-width=\"1.5\"><path d=\"M6 2v4M18 2v4M7 8v4M17 8v4\"/></g>","follicular":"<g fill=\"#eaf4ff\" stroke=\"#819ed8\" stroke-width=\".7\"><path d=\"M1 7Q6 1 11 7Q6 12 1 7ZM13 7Q18 1 23 7Q18 12 13 7Z\"/></g><g fill=\"#4aafff\" stroke=\"#c7f5ff\" stroke-width=\".7\"><circle cx=\"6\" cy=\"7\" r=\"3\"/><circle cx=\"18\" cy=\"7\" r=\"3\"/></g><g fill=\"#17386e\"><circle cx=\"6\" cy=\"7\" r=\"1.2\"/><circle cx=\"18\" cy=\"7\" r=\"1.2\"/></g>","ovulation":"<path d=\"M2 14Q8 8 16 4L17 6Q10 11 2 14Z\" fill=\"#fff1ff\" stroke=\"#cf89ff\"/><path d=\"M14 2L19 9M17 5L22 1\" stroke=\"#ffc3f4\" stroke-width=\"2\" stroke-linecap=\"round\"/>","luteal":"<g fill=\"#d9c4df\" stroke=\"#765b9d\" stroke-width=\".8\" stroke-linejoin=\"round\"><path d=\"M3 14L2 9 4 5 6 5 6 1Q8 0 9 2L10 6 12 4 14 6 15 2Q17 0 18 2L18 5 21 5 22 9 20 14 15 14 12 10 9 14Z\"/><path d=\"M4 8L10 10 15 6M20 8L14 10 9 6\" fill=\"none\"/></g>","log":"<path d=\"M2 9L5 2 9 4 12 1 14 4 20 2 17 7 22 9 16 11 18 14 10 12 5 14Z\" fill=\"#b51d42\" stroke=\"#ff7891\" stroke-width=\".8\"/><path d=\"M7 10V5Q8 3 10 5Q12 2 13 5Q15 3 16 6L17 9 14 12 9 12Z\" fill=\"#eac4ae\" stroke=\"#4e2531\" stroke-width=\".9\"/><path d=\"M10 5v3m3-3v3\" stroke=\"#75434a\" stroke-width=\".7\"/>"};
+const calendarImages={period:'sukuna',follicular:'gojo',ovulation:'yuta',log:'itadori'};
 function calendarIcon(phase,cls){
  const node=mugenNode('span',cls),key=phase==='start'?'period':phase;
  node.setAttribute('aria-hidden','true');
@@ -1387,7 +1390,7 @@ function calendarIcon(phase,cls){
  const img=mugenNode('img');
  img.alt='';img.decoding='async';img.draggable=false;
  img.onerror=fallback;
- img.src='./assets/calendar/'+calendarImages[key]+'.webp';
+ img.src=key==='ovulation'?'./assets/love-katana.webp':'./assets/calendar/'+calendarImages[key]+'.webp';
  node.append(img);
  return node;
 }
@@ -1901,8 +1904,8 @@ function renderMugenStatistics(root,heading){
 }
 
 /* Bundled artwork is the default; user overrides stay on the device. */
-const mugenArtNames={period:'Сукуна',follicular:'Годзё',ovulation:'Нобара',luteal:'Мэгуми'};
-const mugenArtFiles={period:'sukuna',follicular:'gojo',ovulation:'nobara',luteal:'megumi'};
+const mugenArtNames={period:'Сукуна',follicular:'Годзё',ovulation:'Юта',luteal:'Мэгуми'};
+const mugenArtFiles={period:'sukuna',follicular:'gojo',ovulation:'yuta',luteal:'megumi'};
 function mugenArtKey(phase){return phase==='start'?'period':phase}
 function mugenArtDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open('mugen-local-art',1);req.onupgradeneeded=()=>req.result.createObjectStore('images');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function mugenArtAccess(key,mode,value){const db=await mugenArtDB();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('images',mode),store=tx.objectStore('images');const req=mode==='readonly'?store.get(key):value===null?store.delete(key):store.put(value,key);tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{db.close()}}
@@ -1914,19 +1917,27 @@ function mugenHammerEffect(){
  effect.append(svg);
  return effect;
 }
-function mugenResonance(slot){
+function mugenYutaCopy(slot){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof slot.addEventListener!=='function')return;
  if(!mugenEffectsAllowed())return;
- slot.tabIndex=0;slot.setAttribute('role','button');slot.setAttribute('aria-label','Иллюстрация Нобары. Активировать Резонанс.');
+ slot.tabIndex=0;slot.setAttribute('role','button');slot.setAttribute('aria-label','Иллюстрация Юты. Активировать Копирование.');
  let active=false;
- function play(){if(active||!slot.isConnected||!mugenEffectsAllowed())return;active=true;const effect=mugenHammerEffect();slot.append(effect);setTimeout(()=>{effect.remove();active=false},1050)}
+ function play(){
+  if(active||!slot.isConnected||!mugenEffectsAllowed())return;
+  active=true;
+  const effect=mugenNode('span','yuta-copy');
+  effect.setAttribute('aria-hidden','true');
+  slot.append(effect);
+  mugenDiscover(mugenTechniques.find(t=>t.id==='copy'),slot.closest?.('dialog')||screen);
+  setTimeout(()=>{effect.remove();active=false},1200);
+ }
  slot.addEventListener('click',play);slot.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();play()}});
 }
 function mugenDayArtwork(banner,phase,home=false,cache=null){
  const key=mugenArtKey(phase),file=mugenArtFiles[key];
  if(!file||(!cache&&storage.read()?.dayArtEnabled===false))return;
  const slot=mugenNode('div','day-art-slot');banner.prepend(slot);
- const fallback='./assets/day-art/'+file+'.webp';
+ const fallback=file==='yuta'?'./assets/yuta-rika.webp':'./assets/day-art/'+file+'.webp';
  const render=(blob)=>{
   if(!slot.isConnected)return;
   const img=mugenNode('img','day-art-image');img.alt='';img.decoding='async';
@@ -1939,7 +1950,7 @@ function mugenDayArtwork(banner,phase,home=false,cache=null){
    if(!slot.isConnected)return;
    slot.append(img);
    banner.classList.add('has-day-art');
-   if(!home&&key==='ovulation')mugenResonance(slot);
+   if(bundled&&key==='ovulation'&&(!home||banner.classList?.contains?.('calendar-hero')))mugenYutaCopy(slot);
    if(bundled&&key==='period'){
     mugenDismantle(banner,img);
     mugenSukunaGaze(banner,slot,img);

@@ -39,7 +39,7 @@ down(gojo);gojo.handlers.pointercancel();assert(!timers.has(1000));
 down(gojo);doc.documentElement.dataset.infinityPower='save';timers.get(1000)();
 assert.equal(saved.size,0);
 ctx.mugenSukunaAwakening();ctx.mugenBlackFlash({});
-const slot=new Element();ctx.mugenResonance(slot);assert(!slot.handlers.click);
+const slot=new Element();ctx.mugenYutaCopy(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
@@ -51,6 +51,16 @@ assert.equal(reload.screen.children.length,0);
 for(const id of ['shrine','shadows','resonance','flash','love']){
  const r=ring(id);down(r);timers.get(1000)();
 }
+assert.equal(saved.size,5);
+ctx.mugenYutaCopy(slot);
+slot.handlers.click();slot.handlers.click();
+assert.equal(slot.children.length,1);
+assert.equal(slot.children[0].className,'yuta-copy');
+assert(boot().panel().includes('Копирование'));
+assert(!boot().panel().includes('Нобара'));
+saved.delete('mugen:technique:v1:copy');
+saved.set('mugen:technique:v1:resonance','1');
+assert(boot().panel().includes('Копирование'));
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
 assert(boot().panel().includes('Открыто 6 из 11'));

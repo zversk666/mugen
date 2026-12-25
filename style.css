@@ -925,7 +925,6 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
  background:radial-gradient(ellipse at 82% 40%,#8d053a,transparent 65%),#10040b;
  overflow:hidden;border-radius:17px;margin:1px
 }
-:root[data-resonance=on] .today-hero .day-art-image[src$="/nobara.webp"]{object-position:85% center}
 :root[data-resonance=on] .today-hero .home-orbit{
  width:clamp(122px,40vw,200px);background:#10020ceb url('./assets/resonance.svg') center/contain no-repeat;
  box-shadow:0 0 var(--rose-light) #ff388750,inset 0 0 var(--rose-light) #ff489342
@@ -1219,7 +1218,6 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 .calendar-hero .calendar-phase{font-size:clamp(13px,3.8vw,16px);font-weight:500}
 .calendar-hero .calendar-open{background:linear-gradient(120deg,white,var(--rim));box-shadow:0 0 var(--light) var(--halo);max-width:100%}
 .calendar-hero img[src$="/megumi.webp"]{object-fit:contain;object-position:right center}
-.calendar-hero img[src$="/nobara.webp"]{object-position:85% center}
 
 /* MUGEN 18.1 · Запись выбранного дня */
 .calendar-entry{
@@ -1479,3 +1477,20 @@ body:has(.void-scene[open]){overflow:hidden}
  .sukuna-gaze{display:none}
  [data-gaze=active] .day-art-image{animation:none}
 }
+
+/* MUGEN 19.6 · Юта и Рика */
+.calendar-mark img[src$="/love-katana.webp"]{
+ display:block;width:100%;height:100%;object-fit:contain;border-radius:6px
+}
+.day-banner .day-art-image[src$="/yuta-rika.webp"]{
+ aspect-ratio:1.55;object-fit:cover;object-position:center
+}
+.calendar-hero .day-art-slot[role=button]:focus-visible{outline:2px solid #efbaff;outline-offset:-3px}
+.yuta-copy{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2;mix-blend-mode:screen}
+.yuta-copy::before,.yuta-copy::after{
+ content:'';position:absolute;inset:0 62% 0 0;background:url('./assets/love-katana.webp') center/contain no-repeat;
+ animation:yuta-echo 1s ease-out both;mask-image:radial-gradient(closest-side,#000 52%,transparent)
+}
+.yuta-copy::after{inset:0 0 0 62%;animation-delay:.15s}
+@keyframes yuta-echo{0%,100%{opacity:0}25%,65%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.yuta-copy{display:none}}
