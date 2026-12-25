@@ -28,7 +28,7 @@ async function offlineFetch(relative,mode='same-origin'){let response;listeners.
  assert.equal(await caches.match('assets/malevolent-shrine.webp'),undefined);
  for(const file of ['assets/sukuna-sign.mp4','assets/unlimited-void.mp4','assets/chimera-garden.mp4','assets/yuta-rika.mp4','assets/black-flash.mp4','assets/dogs.webp','assets/pool.webp','assets/shadows.svg','assets/roses.webp','assets/nails.webp','assets/resonance.svg','assets/itadori-eyes.webp','assets/lightning.webp','assets/fist.webp','assets/yuta-rika.webp','assets/love-domain.webp','assets/love-katana.webp'])assert.deepEqual(await offlineFetch(file),fs.readFileSync(path.join(root,file)));
  assert.deepEqual(await offlineFetch('assets/shrine.webp'),fs.readFileSync(path.join(root,'assets/shrine.webp')));
- assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v22.6','mugen-media-v21.0']);
+ assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v22.7','mugen-media-v21.0']);
  for(const [folder,names] of [['calendar',['sukuna','gojo','itadori']],['day-art',['sukuna','gojo','nobara','megumi']]])for(const name of names){
   const file='assets/'+folder+'/'+name+'.webp',response=await offlineFetch(file);
   assert(Buffer.isBuffer(response),file+' must be returned from cache');
@@ -66,14 +66,14 @@ async function offlineFetch(relative,mode='same-origin'){let response;listeners.
  assert(Buffer.isBuffer(await offlineFetch(file)));
  assert.equal(network.length,3);
  const nextWorker=fs.readFileSync(path.join(root,'sw.js'),'utf8')
-  .replace('mugen-shell-v22.6','mugen-shell-next').replace("'./home.js'","'./home.js?v=test'");
+  .replace('mugen-shell-v22.7','mugen-shell-next').replace("'./home.js'","'./home.js?v=test'");
  vm.runInContext(nextWorker,vm.createContext({...context}));
  downloaded.length=0;
  await lifecycle('install');
  assert.equal(downloaded.filter(p=>p.startsWith('./assets/')).length,0);
- assert(stores.has('mugen-shell-v22.6'));
+ assert(stores.has('mugen-shell-v22.7'));
  await lifecycle('activate');
- assert(!stores.has('mugen-shell-v22.6'));
+ assert(!stores.has('mugen-shell-v22.7'));
  assert(Buffer.isBuffer(await offlineFetch('home.js?v=test')));
  assert.equal(await offlineFetch('home.js?v=other'),'fresh');
  assert.equal(network.length,4);

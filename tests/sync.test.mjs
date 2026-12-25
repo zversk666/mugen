@@ -69,7 +69,10 @@ function device(initial,existing,hash='',session=cookie,keys,offline=false,setti
  const localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
  const document={getElementById:name=>name==='sync-status'?badge:null,documentElement:root,createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t),
   createTextNode:t=>({textContent:t}),querySelector:s=>s==='#screen'?screen:s==='#nav'?nav:new Element('meta'),
-  addEventListener:(k,fn)=>events[k]=fn};
+  addEventListener:(k,fn)=>{
+   const prior=events[k];
+   events[k]=prior?(...args)=>{prior(...args);fn(...args)}:fn;
+  }};
  const ctx=vm.createContext({document,indexedDB:keys&&keyDB(keys),window:{addEventListener:(k,fn)=>events[k]=fn},localStorage,
   location:{hash,pathname:'/'},history:{replaceState(){ctx.location.hash=''}},session,navigator:{},crypto,console,TextEncoder,TextDecoder,AbortController,atob,btoa,
   setTimeout,clearTimeout,queueMicrotask,confirm:()=>true,offline,
@@ -160,6 +163,29 @@ assert.equal(byLabel(different,'Любимый герой').value,'auto');
 assert(!different.find('Пример'));
 assert.equal(byLabel(different,'Имя в MUGEN').value,'');
 assert.equal(byClass(different,'profile-face').src,'./assets/day-art/sukuna.webp');
+// Home greeting never reads another account's saved name, including after a session change.
+const welcomeDevice=device(original,localProfile.store,'',cookie,new Map(),false,false);
+await until(()=>byClass(welcomeDevice,'welcome-quote')?.children[0].textContent==='Мэгуми Фусигуро');
+const homeTitle=d=>tree(d.screen).find(n=>n.tagName==='h1')?.textContent;
+assert(homeTitle(welcomeDevice).endsWith(', Пример'));
+assert(!JSON.stringify(welcomeDevice.requests).includes('Пример'));
+welcomeDevice.store.set('mugen:v1',JSON.stringify(seven));
+welcomeDevice.evaluate('show(0)');
+await until(()=>welcomeDevice.find('Новый ранг. Я знал, что у тебя получится.'));
+welcomeDevice.evaluate('show(0)');
+await until(()=>homeTitle(welcomeDevice).endsWith(', Пример'));
+assert(!welcomeDevice.find('Новый ранг. Я знал, что у тебя получится.'));
+welcomeDevice.ctx.session=foreign;
+welcomeDevice.events.visibilitychange();
+await delay(35);
+assert(!homeTitle(welcomeDevice).includes('Пример'));
+welcomeDevice.evaluate('show(4)');
+const greetingSwitch=welcomeDevice.find('Приветствие на главной').parentNode.children[0];
+greetingSwitch.checked=false;greetingSwitch.onchange();
+welcomeDevice.evaluate('show(0)');
+assert.equal(homeTitle(welcomeDevice),'Сегодня');
+assert(!byClass(welcomeDevice,'welcome-quote'));
+assert.deepEqual(welcomeDevice.local(),seven);
 assert.equal(again.evaluate("mugenAvatarURL('https://example.invalid/photo')"),'./icon.svg');
 await assert.rejects(again.evaluate("mugenPhoto({type:'image/svg+xml',size:10})"));
 await assert.rejects(again.evaluate("mugenPhoto({type:'image/jpeg',size:16000000})"));
