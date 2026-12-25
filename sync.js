@@ -1,7 +1,7 @@
 // Raw recovery text is never persisted. Trusted devices store a non-extractable CryptoKey.
 const mugenSync = (() => {
  const meta = 'mugen:sync:v1';
- let state, host, timer, pending=false;
+ let state, host, profileStatus, timer, pending=false;
  // A single trusted account per browser. The marker contains no usable key.
  const trust='mugen:trusted:v1';
  function readJSON(name){
@@ -27,6 +27,7 @@ const mugenSync = (() => {
   });
  }
  function badge(message='',tone=''){
+  profileStatus?.(message||'Синхронизация выключена',tone,state?.mode==='compare'||!!(state?.error&&!state?.dirty));
   const node=document.getElementById?.('sync-status');
   if(!node)return;
   node.textContent=message||'Личный календарь';
@@ -167,7 +168,7 @@ const mugenSync = (() => {
   state?.controller?.abort();
   state=null;
   host?.replaceChildren();
-  host=null;badge();
+  host=null;badge();profileStatus=null;
  }
  async function request(s,method='GET',base,body){
   if(!current(s))throw Error('Синхронизация остановлена.');
@@ -280,10 +281,11 @@ const mugenSync = (() => {
   }
   if(state?.mode==='active'&&!state.busy)run(state,check);
  }
- function mount(root,id){
+ function mount(root,id,notify){
   if(!id)return;
   const fresh=state?.id!==id||state?.mode==='expired';
   if(fresh)init(id);
+  profileStatus=notify;
   const entry=readJSON(trust);
   if(entry&&entry.id!==id)forget().then(()=>{if(state?.id===id)render()}).catch(()=>{if(state?.id===id){state.error='Не удалось удалить прежний ключ. Повтори удаление.';render()}});
   host=mugenNode('div','home-form sync-panel');
@@ -305,18 +307,19 @@ const mugenSync = (() => {
   if(s.dirty)note('Есть изменения, которые ещё не сохранены в облаке.');
   if(s.busy)return;
   if(readJSON(trust)){
+   note(readJSON(trust).disabled?'Авторазблокировка выключена. Удали ключ повторно.':'Доверенное устройство · ключ сохранён в этом браузере.');
    button('Забыть ключ на этом устройстве',async()=>{
     if(!confirm('Удалить сохранённый ключ и остановить синхронизацию? Облачная копия останется.'))return;
-    const root=host.parentNode;
+    const root=host.parentNode,notify=profileStatus;
     const ok=await disable();
-    if(root&&!state){mount(root,s.id);if(ok)state.notice='Ключ удалён. Для доступа потребуется ключ восстановления.';else state.error='Повтори удаление ключа.';render()}
+    if(root&&!state){mount(root,s.id,notify);if(ok)state.notice='Ключ удалён. Для доступа потребуется ключ восстановления.';else state.error='Повтори удаление ключа.';render()}
    });
   }
   if(s.mode==='expired')return;
   const pause=async()=>{
-   const root=host.parentNode;
+   const root=host.parentNode,notify=profileStatus;
    await disable();
-   if(root&&!state)mount(root,s.id);
+   if(root&&!state)mount(root,s.id,notify);
   };
   if(s.mode==='locked'){
    note('Синхронизация приостановлена. Фотографии из галереи остаются на устройстве.');
@@ -377,8 +380,7 @@ const mugenSync = (() => {
    });
   }
   if(s.mode==='active'){
-   if(s.trusted)note('Ключ сохранён в этом браузере. Выход или отключение синхронизации удалит его.');
-   else{
+   if(!s.trusted){
     note('Автосохранение включено до закрытия страницы. Запоминай ключ только на личном устройстве.');
     act('Запомнить ключ на этом устройстве',saveKey);
    }
@@ -399,19 +401,19 @@ const mugenSync = (() => {
   window.addEventListener('online',resume);
   function lock(){
    if(!state)return;
-   const box=host, id=state.id;
+   const box=host, notify=profileStatus, id=state.id;
    stop();
    if(box&&box.isConnected!==false){
-    host=box;state={id,mode:'locked',error:'Синхронизация приостановлена. Проверь аккаунт и разблокируй копию заново.'};
+    host=box;profileStatus=notify;state={id,mode:'locked',error:'Синхронизация приостановлена. Проверь аккаунт и разблокируй копию заново.'};
     render();
    }else badge('Синхронизация приостановлена · Настройки','warn');
   }
   window.addEventListener('pagehide',lock);
   window.addEventListener('pageshow',event=>{
    if(event.persisted&&state?.mode==='locked'&&readJSON(trust)){
-    const panel=host;
+    const panel=host,notify=profileStatus;
     stop();
-    startup().then(()=>{if(state&&panel?.isConnected){host=panel;render()}});
+    startup().then(()=>{if(state&&!host&&panel?.isConnected){host=panel;profileStatus=notify;render()}});
    }else resume();
   });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
