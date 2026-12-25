@@ -42,6 +42,12 @@ for(const theme of [0,1,2,3,4,5,6]){
  assert.equal(homeNode('home-day').textContent,'—');
  assert(!tree(screen).some(n=>n.textContent==='Возможная овуляция'));
  assert(homeNode('today-symbol'));
+ if(theme===6){
+  const blade=homeNode('today-katana');
+  assert.equal(blade.src,'./assets/love-katana.webp');
+  blade.onerror();
+  assert.equal(homeNode('today-symbol').children[0],'愛');
+ }
  if(theme===4){
   const fist=homeNode('today-fist');
   assert.equal(fist.src,'./assets/fist.webp');
@@ -301,6 +307,7 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
   assert.equal(root.dataset.shadows,name==='Десять теней'?'on':'off');
   assert.equal(root.dataset.resonance,name==='Резонанс'?'on':'off');
   assert.equal(root.dataset.flash,name==='Чёрная вспышка'?'on':'off');
+  assert.equal(root.dataset.love,name==='Истинная взаимная любовь'?'on':'off');
  }
  tile('Бесконечность').onclick();
  assert.equal(root.dataset.infinity,'on');
@@ -424,6 +431,21 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
  assert.equal(prevented,true);
  assert.equal(flash.children[0].className,'black-flash');
  assert.equal(flash.children[0].children[0].children.length,8);
+ store.theme=6;vm.runInContext('selected=6;apply()',ctx);
+ const silver=new Node('span');silver.addEventListener=ring.addEventListener;
+ ctx.testRing=silver;vm.runInContext('mugenCycleRing(testRing)',ctx);
+ prevented=false;down();handlers.pointerup();handlers.click({preventDefault(){prevented=true}});
+ assert.equal(prevented,false);
+ root.dataset.infinityPower='save';down();assert.equal(pending,null);
+ root.dataset.infinityPower='normal';ctx.window.matchMedia=()=>({matches:true});
+ down();assert.equal(pending,null);ctx.window.matchMedia=()=>({matches:false});
+ for(const field of ['motion','glow','easter']){
+  store.appearance[field]=field==='easter'?false:'off';down();assert.equal(pending,null);delete store.appearance[field];
+ }
+ down();pending();handlers.click({preventDefault(){prevented=true}});
+ assert.equal(prevented,true);
+ assert.equal(silver.children[0].className,'love-domain');
+ assert.equal(silver.children[0].children.length,0);
  delete ctx.window;delete ctx.testRing;delete ctx.setTimeout;delete ctx.clearTimeout;
  store=before;
 }
