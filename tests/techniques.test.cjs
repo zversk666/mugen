@@ -30,8 +30,8 @@ function boot(blocked=false){
  return {ctx,document,screen,panel,ring,timers,appearance};
 }
 const {ctx,document:doc,screen,panel,ring,timers,appearance}=boot();
-assert(panel().includes('Открыто 0 из 10'));
-assert.equal(panel().filter(s=>s==='?').length,10);
+assert(panel().includes('Открыто 0 из 11'));
+assert.equal(panel().filter(s=>s==='?').length,11);
 assert(!panel().includes('Пурпурный'));
 const down=r=>r.handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
 const gojo=ring('infinity');
@@ -43,7 +43,7 @@ const slot=new Element();ctx.mugenResonance(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
-assert(panel().includes('Открыто 1 из 10'));
+assert(panel().includes('Открыто 1 из 11'));
 const reload=boot();
 assert(reload.panel().includes('Пурпурный'));
 reload.ring('infinity').mugenEffect({preventDefault(){}});
@@ -53,11 +53,11 @@ for(const id of ['shrine','shadows','resonance','flash','love']){
 }
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
-assert(boot().panel().includes('Открыто 6 из 10'));
+assert(boot().panel().includes('Открыто 6 из 11'));
 assert.equal(ring('neutral').handlers.pointerdown,undefined);
 const temp=boot(true);
 temp.ring('love').mugenEffect({preventDefault(){}});
-assert(temp.panel().includes('Открыто 1 из 10'));
+assert(temp.panel().includes('Открыто 1 из 11'));
 assert(temp.panel().some(s=>s?.includes('до перезагрузки')));
 console.log('PASS: techniques, cancellation, energy saver, neutral theme, persistence, deduplication and fallback');
 
@@ -109,7 +109,7 @@ console.log('PASS: techniques, cancellation, energy saver, neutral theme, persis
  now+=200;frame(now);assert(canvas.isConnected);
  now+=250;frame(now);assert(!canvas.isConnected);assert.equal(frame,null);
  assert.equal(saved.size,7);
- assert(boot().panel().includes('Открыто 7 из 10'));
+ assert(boot().panel().includes('Открыто 7 из 11'));
  assert(boot().panel().includes('Пурпурный'));
  assert(boot().panel().includes('Бесконечность'));
  event('pointerdown');event('pointermove',240);event('pointercancel');
@@ -161,7 +161,7 @@ console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and 
  const layer=slot.children[0];
  assert(Math.abs(parseFloat(layer.style.width)-220)<.01);
  assert(Math.abs(parseFloat(layer.style.top)-(250-1200*220/729)*.46)<.01);
- assert(panel().includes('Открыто 8 из 10'));
+ assert(panel().includes('Открыто 8 из 11'));
  assert(boot().panel().includes('Шесть глаз'));
  tap();tap();assert.equal(slot.children.length,1);
  timers.get(3000)();
@@ -211,7 +211,7 @@ console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup
  hold();image.onload();
  const scene=body.children.at(-1);
  assert(scene.open);
- assert(panel().includes('Открыто 9 из 10'));
+ assert(panel().includes('Открыто 9 из 11'));
  assert(boot().panel().includes('Необъятная пустота'));
  scene.handlers.click({detail:1});assert(scene.open);
  scene.handlers.pointerdown();scene.handlers.click({detail:1});
@@ -243,7 +243,7 @@ console.log('PASS: logo hold, load failure, lock, dismissal, timeout, hidden pag
  assert.equal(saved.size,9);
  down();event('pointermove',245,80);event('pointerup',250,75);
  assert.equal(hero.children[0].children.length,3);
- assert(panel().includes('Открыто 10 из 10'));
+ assert(panel().includes('Открыто 10 из 11'));
  assert(boot().panel().includes('Рассечение'));
  let blocked=0;
  const click=()=>hero.handlers.click({detail:1,preventDefault(){blocked++}});
@@ -253,3 +253,63 @@ console.log('PASS: logo hold, load failure, lock, dismissal, timeout, hidden pag
  hero.handlers.keydown({shiftKey:true,key:'ArrowDown',preventDefault(){}});
  assert.equal(hero.children.length,1);
 }
+
+// Register both listeners on the same summary, in production order.
+for(const width of [320,390]){
+ const {ctx,document,appearance,timers,panel}=boot();
+ const hero=new Element(),slot=new Element();
+ const img={clientWidth:width*.56,clientHeight:250,offsetLeft:0,offsetTop:0,
+  getBoundingClientRect:()=>({left:width*.4,right:width,top:60,bottom:310})};
+ ctx.getComputedStyle=()=>({objectPosition:'50% 40%'});
+ let resize,disconnected=false;
+ ctx.ResizeObserver=class{constructor(fn){resize=fn}observe(node){assert.equal(node,img)}disconnect(){disconnected=true}};
+ hero.classList={contains:cls=>cls==='today-hero'};
+ hero.getBoundingClientRect=()=>({top:60});
+ hero.querySelector=q=>q==='.today-next'?{getBoundingClientRect:()=>({top:260})}:null;
+ hero.addEventListener=(name,fn)=>{
+  const prior=hero.handlers[name];
+  hero.handlers[name]=e=>{prior?.(e);fn(e)};
+ };
+ ctx.mugenSukunaGaze(hero,slot,img);
+ assert(!hero.handlers.pointerdown);
+ ctx.mugenDismantle(hero,img);
+ ctx.mugenSukunaGaze(hero,slot,img);
+ const fire=(type,x=210,y=130,excluded=false)=>hero.handlers[type]({
+  pointerId:1,isPrimary:true,button:0,target:{closest:()=>excluded},clientX:x,clientY:y
+ });
+ const press=()=>fire('pointerdown');
+ let prevented=0;
+ const click=()=>hero.handlers.click({detail:1,preventDefault(){prevented++}});
+ fire('pointerdown',30);assert(!timers.has(2000));
+ fire('pointerdown',210,130,true);assert(!timers.has(2000));
+ for(const type of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur']){
+  press();assert(timers.has(2000));fire(type);assert(!timers.has(2000));
+ }
+ click();assert.equal(prevented,0);
+ press();fire('pointermove',211,160);assert(!timers.has(2000));
+ press();fire('pointermove',265,100);assert(!timers.has(2000));
+ assert.equal(hero.dataset.dismantle,'active');
+ hero.children[0].remove=()=>hero.children.pop();timers.get(1050)();
+ press();document.hidden=true;timers.get(2000)();document.hidden=false;
+ press();appearance.easter=false;timers.get(2000)();appearance.easter=true;
+ ctx.window.matchMedia=()=>({matches:true});press();assert(!timers.has(2000));
+ ctx.window.matchMedia=()=>({matches:false});
+ assert.equal(slot.children.length,0);
+ press();fire('pointermove',214,133);timers.get(2000)();
+ fire('pointerup');click();assert.equal(prevented,1);
+ assert.equal(slot.children.length,1);
+ const layer=slot.children[0];
+ assert.equal((layer.innerHTML.match(/<ellipse rx="39"/g)||[]).length,4);
+ assert.equal(parseFloat(layer.style.left),(img.clientWidth-250)*.5);
+ img.clientWidth=300;resize();assert.equal(layer.style.top,'-20px');
+ assert(panel().includes('Открыто 11 из 11'));
+ assert(boot().panel().includes('Пробуждение Сукуны'));
+ const keyboard=()=>hero.handlers.keydown({shiftKey:true,key:'ArrowUp',preventDefault(){}});
+ keyboard();assert.equal(slot.children.length,1);
+ layer.remove=()=>slot.children.pop();timers.get(3000)();
+ assert(disconnected);assert.equal(slot.children.length,0);
+ press();fire('pointerup');click();assert.equal(prevented,1);
+ keyboard();assert.equal(slot.children.length,1);
+ assert.equal(saved.size,11);
+}
+console.log('PASS: Sukuna hold, gestures, eligibility, alignment, cleanup and eleventh discovery');

@@ -1447,3 +1447,35 @@ body:has(.void-scene[open]){overflow:hidden}
 @keyframes dismantle-embers{to{translate:13px -13px;opacity:0}}
 :root[data-motion=low] .dismantle-cut:after{display:none}
 @media(prefers-reduced-motion:reduce){.dismantle-cuts{display:none}}
+
+/* MUGEN 19.5 · Пробуждение Сукуны */
+.today-hero[data-dismantle]{-webkit-touch-callout:none}
+.sukuna-gaze{position:absolute;max-width:none;max-height:none;pointer-events:none;z-index:1}
+[data-gaze=active] .day-art-image{animation:gaze-dusk 3s ease-in-out both}
+.gaze-first{animation:gaze-light 2.8s .2s ease-out both}
+.gaze-second{animation:gaze-light 2.45s .55s ease-out both}
+.gaze-marks{
+ filter:drop-shadow(0 0 6px #ff0015) drop-shadow(0 0 12px #fa000a);
+ animation:gaze-light 2.1s .9s ease-out both
+}
+.gaze-embers{animation:gaze-rise 1.8s 1.1s ease-out both}
+@keyframes gaze-dusk{
+ 0%,100%{filter:none}
+ 14%,78%{filter:brightness(.52) saturate(1.25)}
+}
+@keyframes gaze-light{
+ 0%,100%{opacity:0}
+ 10%,72%{opacity:1}
+ 38%{opacity:.84}
+}
+@keyframes gaze-rise{
+ 0%{opacity:0;transform:translateY(25px)}
+ 30%{opacity:1}
+ 100%{opacity:0;transform:translateY(-65px)}
+}
+:root[data-motion=low] .gaze-embers{display:none}
+:root[data-glow=low] .sukuna-gaze{opacity:.7}
+@media(prefers-reduced-motion:reduce){
+ .sukuna-gaze{display:none}
+ [data-gaze=active] .day-art-image{animation:none}
+}
