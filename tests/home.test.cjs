@@ -266,6 +266,47 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  store=before;
  vm.runInContext('selected=storage.read().theme;apply();show(0)',ctx);
 }
+{
+ const before=store,local=ctx.localStorage,values=new Map();
+ ctx.localStorage={
+  getItem:key=>values.has(key)?values.get(key):local.getItem(key),
+  setItem:(key,value)=>key==='mugen:v1'?local.setItem(key,value):values.set(key,value)
+ };
+ const root=doc.documentElement;
+ const render=()=>vm.runInContext('selected=storage.read().theme;apply();show(4)',ctx);
+ const control=()=>tree(screen).find(n=>n.attrs?.['aria-label']==='Энергосбережение');
+ const tile=name=>tree(screen).find(n=>n.attrs?.['aria-label']===name);
+ store={...before,theme:0,appearance:{motion:'off',glow:'low'}};
+ const original=JSON.stringify(store);
+ render();
+ assert.equal(root.dataset.infinity,'on');
+ assert.equal(root.dataset.motion,'off');
+ assert.equal(root.dataset.glow,'low');
+ assert.equal(control().checked,false);
+ const power=control();
+ power.checked=true;power.onchange();
+ assert.equal(root.dataset.infinityPower,'save');
+ assert.equal(JSON.stringify(store),original);
+ render();
+ assert.equal(control().checked,true);
+ for(const name of ['Зловещее святилище','Десять теней','Резонанс','Чёрная вспышка','Нейтральная','Истинная взаимная любовь']){
+  tile(name).onclick();assert.equal(root.dataset.infinity,'off');
+ }
+ tile('Бесконечность').onclick();
+ assert.equal(root.dataset.infinity,'on');
+ assert.equal(root.dataset.infinityPower,'save');
+ const write=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=()=>{throw Error('quota')};
+ control().checked=false;control().onchange();
+ assert.equal(control().checked,true);
+ assert.equal(root.dataset.infinityPower,'save');
+ ctx.localStorage.setItem=write;
+ control().checked=false;control().onchange();
+ assert.equal(root.dataset.infinityPower,'normal');
+ assert.equal(JSON.stringify(store),original);
+ ctx.localStorage=local;store=before;
+ vm.runInContext('selected=storage.read().theme;apply();show(0)',ctx);
+}
 (async()=>{const snapshot=JSON.stringify(store);let p=await vm.runInContext(`(async()=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey('test_password_only',salt);const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(storage.read())));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted))})()`,ctx);assert.equal(p,snapshot);vm.runInContext('show(4)',ctx);assert(!tree(screen).some(n=>n.className==='settings-group cloud-account'));let calls=[];ctx.fetch=async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({authenticated:false,availableProviders:[]})}};doc.documentElement.dataset.mugenCloud='true';vm.runInContext('show(4)',ctx);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/session');assert.equal(calls[0][1].body,undefined);assert.equal(calls[0][1].cache,'no-store');assert(tree(screen).some(n=>n.textContent==='Сервер доступен. Продолжаем в локальном режиме.'));assert.equal(JSON.stringify(store),snapshot);
 const click=async label=>{tree(screen).find(n=>n.textContent===label).onclick();await new Promise(r=>setImmediate(r))};
 ctx.location={hostname:'zversk666.github.io'};
