@@ -16,6 +16,12 @@ const quick=name=>tree(screen).find(n=>n.className==='today-mood'&&n.attrs['aria
 assert.equal(homeNode('today-next').textContent,'До месячных ≈ 19 дней');
 assert(tree(screen).some(n=>n.textContent==='Возможная овуляция'));
 assert.equal(tree(screen).filter(n=>n.className==='today-mood').length,5);
+function openDiaryRecord(){
+ const item=tree(screen).find(n=>n.className==='diary-entry');
+ item.open=true;item.ontoggle();
+ assert.equal(item.ontoggle,null);
+ assert.equal(tree(item).filter(n=>n.className==='diary-body').length,1);
+}
 const beforeQuick=structuredClone(store),dateKey='2026-12-24';
 const previous={note:'Тест',symptoms:['Боль'],periodStart:true,pain:3,flow:'Средние',favorite:true,tags:['день'],observations:{a:'x'}};
 store.entries={[dateKey]:previous};
@@ -191,7 +197,7 @@ vm.runInContext('statsTab=3;show(3)',ctx);assert(tree(screen).some(n=>n.classNam
 vm.runInContext('show(4)',ctx);const categories=tree(screen).find(n=>n.className==='category-settings');assert(categories);tree(categories).find(n=>n.attrs?.['aria-label']==='Включить категорию: Сон').onclick();
 tree(categories).find(n=>n.attrs?.['aria-label']==='Название новой категории').value='Прогулка';tree(categories).find(n=>n.attrs?.['aria-label']==='Варианты ответа').value='Была\nНе была';tree(categories).find(n=>n.textContent==='Добавить категорию').onclick();assert.equal(store.categoryCatalog.at(-1).name,'Прогулка');
 vm.runInContext('diaryEditing=null;show(2)',ctx);tree(screen).find(n=>n.textContent==='Запись за сегодня').onclick();tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').onclick();tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').onclick();tree(screen).find(n=>n.tagName==='form').onsubmit({preventDefault(){}});assert.deepEqual(store.entries['2026-12-24'].observations,[{category:'Сон',value:'Хороший'},{category:'Прогулка',value:'Была'}]);
-assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));let search=tree(screen).find(n=>n.attrs?.['aria-label']==='Поиск по записям');search.value='прогулка';search.oninput();assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));search.value='нет такого';search.oninput();assert(tree(screen).some(n=>n.textContent==='Записей не найдено.'));search.value='';search.oninput();
+openDiaryRecord();assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));let search=tree(screen).find(n=>n.attrs?.['aria-label']==='Поиск по записям');search.value='прогулка';search.oninput();openDiaryRecord();assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));search.value='нет такого';search.oninput();assert(tree(screen).some(n=>n.textContent==='Записей не найдено.'));search.value='';search.oninput();
 vm.runInContext('show(4)',ctx);tree(screen).find(n=>n.attrs?.['aria-label']==='Скрыть категорию: Прогулка').onclick();vm.runInContext('statsTab=4;show(3)',ctx);assert(tree(screen).some(n=>n.attrs?.['aria-label']==='Прогулка: Была — 1'&&n.value===1));assert(tree(screen).some(n=>n.attrs?.['aria-label']==='Сон: Хороший — 1'&&n.value===1));
 vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24').onclick();tree(screen).find(n=>n.textContent==='Изменить запись').onclick();assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').attrs['aria-pressed'],'true');assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').attrs['aria-pressed'],'true');
 
@@ -214,6 +220,8 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  run("diaryEditing=null;diaryMood='';diaryTab='records';show(2)");
  assert.deepEqual(all('diary-month-title').map(n=>n.textContent),['Декабрь 2026','Ноябрь 2026']);
  assert.equal(all('diary-entry').length,3);
+ assert.equal(all('diary-body').length,0);
+ openDiaryRecord();
  assert.equal(all('diary-cover')[1].dataset.phase,'period');
  assert.equal(all('diary-start').length,1);
  assert.equal(all('diary-highlight')[0].textContent,'Без боли');
@@ -237,12 +245,12 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  click('Сбросить фильтры');
  assert.equal(JSON.stringify(store),snapshot);
  click('Теги');click('отдых · 1');
- byLabel('В избранное').onclick();
+ openDiaryRecord();byLabel('В избранное').onclick();
  assert.equal(store.entries['2026-12-15'].favorite,true);
- click('Изменить');
+ openDiaryRecord();click('Изменить');
  assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'текст');
  click('Назад к записям');
- click('Удалить');
+ openDiaryRecord();click('Удалить');
  assert.deepEqual(store.entries['2026-12-15'],{periodStart:true});
  assert.equal(all('diary-entry').length,2);
  store=before;
@@ -546,4 +554,30 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
  assert.equal(silver.children[0].children.length,0);
  delete ctx.window;delete ctx.testRing;delete ctx.setTimeout;delete ctx.clearTimeout;
  store=before;
+}
+{
+ const today='2026-12-24',now=ctx.mugenOrdinal(today);
+ for(const forecastMode of ['manual','adaptive']){
+  const data={forecastMode,cycleLength:29,periodLength:5,entries:{},periodEnds:{}};
+  for(let i=365;i>=0;i--){
+   const date=ctx.mugenDate(now-i);
+   data.entries[date]={updatedAt:1};
+   if(i%27===4){
+    data.lastStart=date;
+    data.entries[date].periodStart=true;
+    data.periodEnds[date]=ctx.mugenDate(now-i+4);
+   }
+  }
+  const info=ctx.mugenDayInfo(data,today);
+  const starts=ctx.mugenStarts(data,today);
+  for(let i=365;i>=0;i--){
+   const date=ctx.mugenDate(now-i);
+   const lastStart=starts.findLast(start=>start<=date);
+   const actual=!!lastStart&&date<=data.periodEnds[lastStart];
+   const expected=actual?'period':ctx.mugenCycle({...data,lastStart:lastStart||data.lastStart},date).phase;
+   assert.equal(info(date).phase,expected,forecastMode+' '+date);
+  }
+  data.periodEnds[data.lastStart]=data.lastStart;
+  assert.equal(ctx.mugenDayInfo(data,today)(today).phase,'follicular');
+ }
 }

@@ -18,9 +18,10 @@ function mugenOrdinal(value) {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0,10)===value ? ms/86400000 : null;
 }
 function mugenDate(n) { return new Date(n*86400000).toISOString().slice(0,10); }
+const mugenDateLabel=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
 function mugenPretty(value) {
   const n=mugenOrdinal(value);
-  return n===null?'Не указано':new Date(n*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
+  return n===null?'Не указано':mugenDateLabel.format(n*86400000);
 }
 function mugenStarts(data,today=mugenDay()){
  return [...new Set([data.lastStart,...(Array.isArray(data.periodStarts)?data.periodStarts:[]),...Object.entries(mugenEntries(data)).filter(([,e])=>e?.periodStart===true).map(([k])=>k)])].filter(k=>mugenOrdinal(k)!==null&&k<=today).sort();
@@ -51,11 +52,11 @@ function mugenCycleHistory(data,today){
  form.append(mugenButton('Сохранить изменения',()=>apply(false)),mugenButton('Удалить цикл',()=>apply(true)),status);row.append(form);panel.append(row);
  }return panel;
 }
-function mugenPeriodEnd(data,start,today=mugenDay()){
+function mugenPeriodEnd(data,start,today=mugenDay(),starts=null){
  const s=mugenOrdinal(start),e=mugenOrdinal(data.periodEnds?.[start]),t=mugenOrdinal(today);
  if(s===null||e===null||t===null||e<s||e>t)return null;
- const next=mugenStarts(data,today).map(mugenOrdinal).filter(n=>n!==null&&n>s).sort((a,b)=>a-b)[0];
- return next!==undefined&&e>=next?null:e;
+ const next=(starts||mugenStarts(data,today)).find(date=>date>start);
+ return next!==undefined&&e>=mugenOrdinal(next)?null:e;
 }
 function mugenEndControl(data,today){
  const start=data.lastStart,s=mugenOrdinal(start),t=mugenOrdinal(today);
@@ -81,7 +82,7 @@ function mugenEndControl(data,today){
 }
 function mugenForecast(data,today=mugenDay()){
  const starts=mugenStarts(data,today),lengths=starts.slice(1).map((s,i)=>mugenOrdinal(s)-mugenOrdinal(starts[i])).slice(-6);
- const periods=starts.map(s=>{const e=mugenPeriodEnd(data,s,today);return e===null?null:e-mugenOrdinal(s)+1}).filter(n=>n!==null).slice(-6);
+ const periods=starts.map(s=>{const e=mugenPeriodEnd(data,s,today,starts);return e===null?null:e-mugenOrdinal(s)+1}).filter(n=>n!==null).slice(-6);
  const mean=a=>Math.round(a.reduce((s,n)=>s+n,0)/a.length);
  const active=data.forecastMode==='adaptive',ready=active&&lengths.length>=3&&lengths.every(n=>n>=1&&n<=365);
  const length=ready?mean(lengths):data.cycleLength,period=active&&periods.length>=3?mean(periods):data.periodLength;
@@ -96,12 +97,15 @@ function mugenForecastPanel(data,today){
  panel.append(mugenNode('h2','','Прогноз цикла'),label,status,mugenNode('p','home-muted','Длительность менструации уточняется после 3 отмеченных окончаний. Диапазон отражает прошлые интервалы, а не гарантированные даты.'),mugenButton('Сохранить способ расчёта',()=>{const fresh=storage.read()||{};if(storage.write({...fresh,forecastMode:select.value==='adaptive'?'adaptive':'manual'})){show(0);homeMessage('Способ расчёта сохранён.')}else status.textContent='Не удалось сохранить.'}));
  return panel;
 }
-function mugenCycle(data,today=mugenDay()) {
-  const forecast=mugenForecast(data);
+function mugenCycleParameters(data){
+  const forecast=data.forecastMode==='adaptive'?mugenForecast(data):{length:data.cycleLength,period:data.periodLength};
+  return {forecast,recordedEnd:mugenPeriodEnd(data,data.lastStart)};
+}
+function mugenCycle(data,today=mugenDay(),parameters=mugenCycleParameters(data)) {
+  const {forecast,recordedEnd}=parameters;
   const start=mugenOrdinal(data.lastStart), current=mugenOrdinal(today);
   const length=Number.isInteger(forecast.length)&&forecast.length>0&&forecast.length<=365?forecast.length:null;
   const period=Number.isInteger(forecast.period)&&forecast.period>0&&forecast.period<=90?forecast.period:null;
-  const recordedEnd=mugenPeriodEnd(data,data.lastStart); 
   const elapsed=start===null||current===null||current<start?null:current-start;
   const result={day:elapsed===null?null:elapsed+1,length,period,phase:'unknown',next:null,remaining:null,progress:0};
   if(elapsed===null)return result;
@@ -1044,14 +1048,21 @@ function mugenUpcoming(data,today,cycle){
 function mugenDayInfo(data,today){
  const entries=mugenEntries(data),starts=mugenStarts(data,today);
  const forecast=mugenForecast(data,today),last=mugenOrdinal(data.lastStart);
+ // Each history render owns its map. Never reuse calculations after an edit.
+ const cycles=new Map();
  return function info(key){
   const e=entries[key]||{},n=mugenOrdinal(key);
   const prior=starts.filter(s=>s<=key).pop();
-  const end=prior?mugenPeriodEnd(data,prior,today):null;
+  const end=prior?mugenPeriodEnd(data,prior,today,starts):null;
   const actual=prior===key||e.periodStart===true||(e.flow&&e.flow!=='Нет')||(end!==null&&n<=end);
   const logged=!!e.updatedAt;
   if(actual)return {actual,logged,phase:'period'};
-  let phase=mugenCycle(prior?{...data,lastStart:prior}:data,key).phase;
+  if(!cycles.has(prior)){
+   const cycleData=prior?{...data,lastStart:prior}:data;
+   cycles.set(prior,{cycleData,parameters:mugenCycleParameters(cycleData)});
+  }
+  const {cycleData,parameters}=cycles.get(prior);
+  let phase=mugenCycle(cycleData,key,parameters).phase;
   if(key>=today&&phase==='overdue'&&last!==null&&Number.isInteger(forecast.length)&&forecast.length>0){
    const next=last+forecast.length;
    if(n>=next&&n<next+forecast.length){
@@ -1547,6 +1558,14 @@ function renderMugenDiaryHistory(root,heading){
   if(!e.mood&&!symptom&&!Number.isInteger(e.pain))head.append(mugenNode('span','home-muted',e.flow?'Кровотечение · '+e.flow:'Запись'));
   card.append(head);
   if(observer)observer.observe(head);else artwork(head,phase);
+  card.ontoggle=()=>{
+   if(!card.open)return;
+   card.ontoggle=null;
+   expand(card,date,e);
+  };
+  return card;
+ }
+ function expand(card,date,e){
   const body=mugenNode('div','diary-body');
   if(e.flow)body.append(mugenNode('p','','Кровотечение · '+e.flow));
   if(e.symptoms?.length)body.append(mugenNode('p','home-muted',e.symptoms.join(' · ')));
@@ -1570,7 +1589,6 @@ function renderMugenDiaryHistory(root,heading){
    },'day-chip'));
   body.append(actions);
   card.append(body);
-  return card;
  }
  function draw(){
   observer?.disconnect();
