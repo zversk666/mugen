@@ -65,10 +65,10 @@ vm.runInContext('show(0)',ctx);
 assert(!homeNode('day-art-slot'));assert.match(homeNode('today-next').textContent,/Прогноз был/);
 store=beforeQuick;
 vm.runInContext('diaryEditing=null;show(0)',ctx);
-for(const [phase,file] of [['start','sukuna'],['period','sukuna'],['follicular','gojo'],['ovulation','nobara'],['log','itadori']]){
+for(const [phase,file] of [['start','sukuna'],['period','sukuna'],['follicular','gojo'],['ovulation','love-katana'],['log','itadori']]){
  const icon=vm.runInContext('calendarIcon('+JSON.stringify(phase)+',"calendar-mark")',ctx),img=icon.children[0];
  assert.equal(icon.attrs['aria-hidden'],'true');assert.equal(img.tagName,'img');assert.equal(img.alt,'');
- assert.equal(img.src,'./assets/calendar/'+file+'.webp');img.onerror();assert.match(icon.innerHTML,/<svg /);
+ assert.equal(img.src,phase==='ovulation'?'./assets/love-katana.webp':'./assets/calendar/'+file+'.webp');img.onerror();assert.match(icon.innerHTML,/<svg /);
 }
 const megumi=vm.runInContext('calendarIcon("luteal","calendar-mark")',ctx);
 assert.match(megumi.innerHTML,/<svg /);assert.equal(megumi.children.length,0);
@@ -338,6 +338,10 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  const byName=label=>tree(screen).find(n=>n.attrs?.['aria-label']===label);
  render();
  const gallery=byClass('theme-gallery');
+ assert.equal(gallery.children[2].children[0].src,'./assets/day-art/nobara.webp');
+ assert.equal(ctx.mugenAvatarURL('nobara'),'./assets/yuta-rika.webp');
+ assert.equal(ctx.mugenAvatarURL('yuta'),'./assets/yuta-rika.webp');
+ assert.equal(vm.runInContext('mugenAvatars.some(([key])=>key==="nobara")',ctx),false);
  assert.deepEqual(gallery.children.map(n=>n.dataset.character),['gojo','megumi','nobara','sukuna','itadori']);
  assert.equal(byClass('theme-extra').children.length,2);
  assert.equal(byName('Десять теней').attrs['aria-pressed'],'true');

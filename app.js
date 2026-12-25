@@ -58,12 +58,13 @@ function mugenFold(title,content,expanded=false){
 }
 const mugenAvatars=[
  ['theme','По теме'],['gojo','Годзё'],['sukuna','Сукуна'],['megumi','Мэгуми'],
- ['nobara','Нобара'],['itadori','Итадори'],['icon','MUGEN']
+ ['yuta','Юта'],['itadori','Итадори'],['icon','MUGEN']
 ];
 function mugenAvatarURL(value){
- if(value==='theme')value=['gojo','sukuna','megumi','nobara','itadori','icon','icon'][selected];
+ if(value==='theme')value=['gojo','sukuna','megumi','yuta','itadori','icon','yuta'][selected];
  if(value==='itadori')return './assets/calendar/itadori.webp';
- if(['gojo','sukuna','megumi','nobara'].includes(value))return './assets/day-art/'+value+'.webp';
+ if(value==='yuta'||value==='nobara')return './assets/yuta-rika.webp';
+ if(['gojo','sukuna','megumi'].includes(value))return './assets/day-art/'+value+'.webp';
  if(typeof value==='string'&&value.length<=180000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value))return value;
  return './icon.svg';
 }
@@ -88,6 +89,7 @@ function mugenProfile(root,id,provider){
  try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
  const name=typeof saved.name==='string'?saved.name.slice(0,32):'';
  let avatar=typeof saved.avatar==='string'?saved.avatar:'theme';
+ if(avatar==='nobara')avatar='yuta';
  const card=mugenNode('div','profile-card'),face=mugenNode('img','profile-face');
  face.alt='';face.dataset.avatar=avatar;face.src=mugenAvatarURL(avatar);
  const identity=mugenNode('div','profile-identity'),title=mugenNode('strong','',name||'Мой профиль');
@@ -450,7 +452,7 @@ function themePanel(card){
   let dot;
   if(character){
    const image=mugenNode('img');
-   image.alt='';image.src=mugenAvatarURL(character);
+   image.alt='';image.src=character==='nobara'?'./assets/day-art/nobara.webp':mugenAvatarURL(character);
    image.onerror=()=>{image.hidden=true};
    button.dataset.character=character;
    button.append(image);
