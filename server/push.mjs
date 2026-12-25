@@ -35,8 +35,11 @@ function apple(value){
  if(typeof value!=='string'||value.length>2048)return false;
  return /^https:\/\/(?:[a-z0-9-]+\.)+push\.apple\.com\/[A-Za-z0-9_~%=+/-]{8,}$/.test(value);
 }
+const appleReasons=new Set(['BadJwtToken','BadVapidPublicKey','BadAuthorizationHeader','BadTtl',
+ 'BadPath','BadWebPushRequest','BadWebPushTopic','BadDeviceToken','Unregistered',
+ 'TooManyRequests','PayloadTooLarge','ServiceUnavailable','InternalServerError','IdleTimeout','Shutdown']);
 async function deliver(env,endpoint){
- if(!apple(endpoint))return 410;
+ if(!apple(endpoint))return {status:410};
  const db=env.DB,aud=new URL(endpoint).origin,now=Math.floor(Date.now()/1000);
  const pair=await keys(db);
  let auth=await db.prepare('SELECT jwt FROM push_auth WHERE aud=? AND expires>?').bind(aud,now+300).first();
@@ -49,9 +52,18 @@ async function deliver(env,endpoint){
   await db.prepare('INSERT OR REPLACE INTO push_auth VALUES(?,?,?)').bind(aud,jwt,exp).run();
   auth={jwt};
  }
- const res=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
-  headers:{Authorization:'vapid t='+auth.jwt+', k='+pair.public,TTL:'1800',Urgency:'normal'},body:new Uint8Array(0)});
- return res.status;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),10000);
+ try{
+  const res=await fetch(endpoint,{method:'POST',redirect:'error',signal:controller.signal,
+   headers:{Authorization:'vapid t='+auth.jwt+', k='+pair.public,TTL:'1800',Urgency:'normal'},body:new Uint8Array(0)});
+  if(res.ok)return {status:res.status};
+  // Only return documented reason codes, never vendor response text or device identifiers.
+  const reason=await res.json().then(data=>data?.reason).catch(()=>null);
+  return {status:res.status,reason:appleReasons.has(reason)?reason:undefined};
+ }catch{
+  return {status:503,transport:controller.signal.aborted?'timeout':'unreachable'};
+ }finally{clearTimeout(timeout)}
 }
 const gone=status=>status===404||status===410;
 export async function pushApi(request,env,url,json){
@@ -76,12 +88,19 @@ export async function pushApi(request,env,url,json){
  const now=Math.floor(Date.now()/minute);
  if(request.method==='POST'){
   if(!old)return json({error:'missing'},404);
+  if(request.body){
+   if(Number(request.headers.get('Content-Length')||0)>4096)return json({error:'length'},413);
+   let check;
+   try{check=await request.json()}catch{return json({error:'invalid'},400)}
+   if(check?.endpoint!==old.endpoint)return json({error:'changed'},409);
+  }
   const claim=await db.prepare('UPDATE push_devices SET test_after=? WHERE owner=? AND version=? AND test_after<=?')
    .bind(now+1,owner,old.version,now).run();
   if(!claim.meta.changes)return json({error:'wait'},429);
-  const status=await deliver(env,old.endpoint);
+  const {status,reason,transport}=await deliver(env,old.endpoint);
+  if(transport)return json({error:transport},transport==='timeout'?504:502);
   if(gone(status))await db.prepare('DELETE FROM push_devices WHERE owner=? AND version=?').bind(owner,old.version).run();
-  return status>=200&&status<300?json({ok:true}):json({error:'delivery'},gone(status)?410:502);
+  return status>=200&&status<300?json({ok:true}):json({error:'delivery',appleStatus:status,reason},gone(status)?410:502);
  }
  if(Number(request.headers.get('Content-Length')||0)>4096)return json({error:'length'},413);
  let body;
@@ -111,7 +130,7 @@ export async function dispatch(env,ms=Date.now()){
   if(!claim.meta.changes)continue;
   if(now-row.due<=30){
    let status;
-   try{status=await deliver(env,row.endpoint)}catch{status=503}
+   try{status=(await deliver(env,row.endpoint)).status}catch{status=503}
    if(gone(status)){
     await db.prepare('DELETE FROM push_devices WHERE owner=? AND version=?').bind(row.owner,version).run();
     continue;

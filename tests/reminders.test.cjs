@@ -114,6 +114,27 @@ async function event(name){
  await event('push');assert.match(notify.body,/месячных/);assert.match(notify.body,/дневник/);
  await event('notificationclick');assert(focused);
  await find('Проверить доставку').onclick();assert.equal(posted.at(-1).method,'POST');
+ const sendTest=()=>find('Проверить доставку').onclick();
+ const normal=ctx.fetch;
+ for(const [status,error] of [[404,'missing'],[409,'changed']]){
+  const calls=[];
+  ctx.fetch=async(path,options)=>{
+   calls.push(options.method);
+   if(options.method==='POST')assert.deepEqual(JSON.parse(options.body),{endpoint:sub.endpoint});
+   return calls.length===1?Response.json({error},{status}):Response.json({ok:true});
+  };
+  await sendTest();
+  assert.deepEqual(calls,['POST','PUT','POST']);
+  assert(find('Служба доставки приняла запрос. Проверь уведомления iPhone.'));
+ }
+ for(const [status,detail,message] of [[410,{},'устарела'],[502,{error:'delivery',appleStatus:403,reason:'BadJwtToken'},'Apple 403 · BadJwtToken'],[502,{error:'unreachable'},'связаться с Apple'],[504,{error:'timeout'},'не дождался'],[429,{},'Подожди минуту'],[503,{},'Ошибка сервера MUGEN']]){
+  let attempts=0;
+  ctx.fetch=async()=>{attempts++;return Response.json(detail,{status})};
+  await sendTest();
+  assert.equal(attempts,1);
+  assert(tree(root).some(n=>n.textContent?.includes(message)),message);
+ }
+ ctx.fetch=normal;
  await find('Отключить уведомления').onclick();assert(!sub);assert.equal(local.size,0);
  assert(posted.some(p=>p.method==='DELETE'));
  console.log('PASS: local times, forecast, daily privacy, combined notifications, click, subscription and opt-out');

@@ -143,7 +143,11 @@ const mugenReminders=(()=>{
   if(device)headers['X-Mugen-Device']=device;
   const response=await fetch('/api/push',{method,headers,cache:'no-store',credentials:'same-origin',redirect:'error',
    body:body?JSON.stringify(body):undefined});
-  if(!response.ok)throw Error(String(response.status));
+  if(!response.ok){
+   const error=Error(String(response.status));
+   error.info=await response.json().catch(()=>null);
+   throw error;
+  }
   return response.json();
  }
  async function display(data){
@@ -256,11 +260,48 @@ const mugenReminders=(()=>{
     });
    }finally{channel.port1.close()}
   }
+  function deliveryError(e){
+   const {error,appleStatus,reason}=e.info||{};
+   if(e.message==='410')return 'Подписка iPhone устарела (410). Отключи уведомления в MUGEN и включи их заново.';
+   if(error==='timeout')return 'Сервер MUGEN не дождался ответа Apple (504). Повтори через минуту.';
+   if(error==='unreachable')return 'Сервер MUGEN не смог связаться с Apple (502). Повтори через минуту.';
+   if(error==='delivery'&&Number.isInteger(appleStatus)){
+    const code='Apple '+appleStatus+(/^[A-Za-z]{2,32}$/.test(reason||'')?' · '+reason:'');
+    if(appleStatus===429||appleStatus>=500)return code+'. Служба доставки временно недоступна. Повтори позже.';
+    if([401,403].includes(appleStatus)||['BadJwtToken','BadVapidPublicKey','BadAuthorizationHeader'].includes(reason))
+     return code+'. Apple отклонила авторизацию сервера MUGEN. Перешли этот код разработчику.';
+    return code+'. Apple отклонила запрос. Перешли этот код разработчику.';
+   }
+   const messages={
+    400:'MUGEN отклонил параметры подписки (400). Сохрани настройки уведомлений заново.',
+    401:'Войди в аккаунт MUGEN и сохрани уведомления снова (401).',
+    403:'Проверка адреса приложения не пройдена (403). Открой MUGEN с экрана «Домой».',
+    404:'Подписка не найдена на сервере (404). Сохрани уведомления заново.',
+    409:'Подписка изменилась (409). Открой настройки уведомлений заново.',
+    429:'Подожди минуту перед повтором.',
+    503:'Ошибка сервера MUGEN (503). Повтори позже.'
+   };
+   return messages[e.message]||(/^\d{3}$/.test(e.message)?'Ошибка доставки MUGEN ('+e.message+').':'Не удалось получить ответ MUGEN. Проверь подключение iPhone.');
+  }
   const send=button('Проверить доставку',async()=>{
-   if(busy)return;
+   if(busy||!ready||!registration)return;
    busy=true;
-   try{await api('POST',read().device);tell('Служба доставки приняла запрос. Проверь уведомления iPhone.')}
-   catch(e){tell(e.message==='429'?'Подожди минуту перед повтором.':'Не удалось отправить. Проверь интернет и сохрани настройки снова.')}
+   try{
+    if(Notification.permission==='denied'){tell('Разреши уведомления для MUGEN в настройках iPhone.');return}
+    const current=read();
+    if(!current?.sent||current.stop){tell('Сначала сохрани настройки уведомлений.');return}
+    const sub=await registration.pushManager.getSubscription();
+    if(!sub){tell('На iPhone нет активной подписки. Отключи уведомления в MUGEN и включи их заново.');return}
+    const test=()=>api('POST',current.device,{endpoint:sub.endpoint});
+    try{await test()}
+    catch(e){
+     // Retry only when the server confirms that it never attempted delivery.
+     if(!((e.message==='404'&&e.info?.error==='missing')||(e.message==='409'&&e.info?.error==='changed')))throw e;
+     await update(current,sub,true);
+     await test();
+    }
+    tell('Служба доставки приняла запрос. Проверь уведомления iPhone.');
+   }catch(e){tell(deliveryError(e))}
    finally{finish()}
   });
   const off=button('Отключить уведомления',async()=>{
