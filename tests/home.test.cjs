@@ -598,3 +598,19 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
   entries[date]={...entries[date],updatedAt:'edited',note:'test'};
  }
 }
+
+// A greeting changes with local time and estimated phase independently of the card art.
+{
+ const data={lastStart:'2026-12-01',cycleLength:28,periodLength:5};
+ const at=(day,hour=9)=>new Date(2026,11,day,hour);
+ for(const [hour,heading] of [[4,'Доброй ночи'],[5,'Доброе утро'],[12,'Добрый день'],[18,'Добрый вечер']]){
+  assert.equal(ctx.mugenWelcome(data,{name:' Алиса '},at(10,hour)).heading,heading+', Алиса');
+ }
+ for(const favorite of vm.runInContext('Object.keys(mugenHeroes)',ctx)){
+  const lines=[2,10,16,24].map(day=>ctx.mugenWelcome(data,{favorite},at(day)));
+  assert.equal(new Set(lines.map(v=>v.text)).size,4);
+  assert.equal(new Set(lines.map(v=>v.by)).size,1);
+  assert(ctx.mugenWelcome(data,{favorite},at(2),true).text);
+ }
+ assert.equal(ctx.mugenWelcome({}, {},at(1)).heading,'Доброе утро');
+}

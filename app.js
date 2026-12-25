@@ -123,6 +123,81 @@ function mugenRankPanel(card,id){
  panel.append(summary,list,mugenNode('p','','Каждая дата с записью в дневнике считается один раз. Дни можно пропускать.'));
  return {badge:mugenNode('span','school-rank',symbol+' '+name),panel};
 }
+const mugenHeroes={
+  gojo:'Сатору Годзё',sukuna:'Рёмэн Сукуна',megumi:'Мэгуми Фусигуро',yuta:'Юта Оккоцу',
+  itadori:'Юдзи Итадори',nanami:'Кэнто Нанами',toji:'Тодзи Фусигуро',geto:'Сугуру Гэто'
+ };
+function mugenProfileHero(choice,avatar){
+ const themeHero=['gojo','sukuna','megumi','yuta','itadori','gojo','yuta'][selected]||'gojo';
+ return Object.hasOwn(mugenHeroes,choice)?choice:Object.hasOwn(mugenHeroes,avatar)?avatar:themeHero;
+}
+// Each pair belongs to a phase. The final line celebrates a promotion.
+const mugenWelcomeLines={
+ gojo:['Я прикрою. Сегодня можно никуда не спешить.','Твой отдых под защитой Бесконечности.','Сегодня можешь положиться на сильнейшего.','У меня есть план. Начнём со сладкого?','Шесть глаз видят отличную идею. Твою!','Ну что, покажем им класс?','До завтра дела точно подождут. Я проверил.','Пусть мир подождёт за моей Бесконечностью.','Новый ранг! Похоже, у меня появился соперник.'],
+ sukuna:['Отдыхай. Это приказ короля.','Сегодня я сам разберусь с шумом.','Выбирай, чем займёмся. Я разрешаю.','Твой ход. Удиви меня.','Смелее. Мне нравится твоя решимость.','Забирай трон, пока я в настроении.','Остальное подождёт. Я так решил.','Хватит на сегодня. Ты уже доказала свою силу.','Новый ранг. Даже я признаю твою силу.'],
+ megumi:['Я на страже. Можно передохнуть.','Белый пёс устроился рядом с тобой.','Псы уже у двери. Пройдёмся?','Начнём с малого. Я рядом.','Есть идея? Я помогу.','На этот раз выбирай маршрут ты.','Давай найдём тихое место.','Захочешь помолчать — я пойму.','Новый ранг. Я знал, что у тебя получится.'],
+ yuta:['Можно просто посидеть рядом.','Рика принесла тебе плед.','Как насчёт маленькой прогулки?','Я рад, что мы снова вместе.','У тебя получится. Мы с Рикой верим в тебя.','Давай запомним этот день.','Можно изменить планы. Я пойму.','Хочешь, я заварю чай?','С новым рангом! Мы с Рикой гордимся тобой.'],
+ itadori:['Выбирай фильм, а я за попкорном!','Сегодня отдыхаем командой!','Что попробуем вместе?','Твоя улыбка сильнее Чёрной вспышки!','Дай пять! Я в твоей команде.','Пойдём за раменом после миссии?','Эй, можно и просто побыть дома.','Обнимашки или кино? Можно всё сразу!','Вот это да! Новый ранг! Дай пять!'],
+ nanami:['Перерыв уже в расписании.','Сегодня без сверхурочных.','Начнём с самого важного.','За свежим хлебом стоит выйти пораньше.','Планы хороши, когда в них есть место для себя.','Предлагаю отметить маленький успех.','Работа подождёт. Кофе уже остывает.','У вас есть полное право на отдых.','Повышение заслужено. Поздравляю с новым рангом.'],
+ toji:['Отдыхай. Я постою на стрёме.','Сегодня с тебя никаких долгов.','Ставлю на тебя.','Есть план? Мне уже интересно.','Твой ход. Ставки сделаны.','Ладно, сегодня угощаю я.','Сбереги силы для стоящего дела.','Уйти пораньше — тоже план.','Новый ранг! Знал, на кого ставить.'],
+ geto:['Пусть за дверью останется весь шум.','Я заварил чай. Посидим?','Прогуляемся по тихим дворам?','Как насчёт нового маршрута?','Улыбнись, если хочется. Я запомню.','Пойдём, пока Сатору нас не нашёл.','Необязательно подбирать слова.','Оставим тяжёлые мысли за порогом.','Поздравляю с новым рангом. Ты прошла свой путь.']
+};
+function mugenWelcome(data,profile,now,promoted=false){
+ const hour=now.getHours(),day=mugenDay(now);
+ const greeting=hour<5?'Доброй ночи':hour<12?'Доброе утро':hour<18?'Добрый день':'Добрый вечер';
+ const name=typeof profile.name==='string'?profile.name.trim().slice(0,32):'';
+ const hero=mugenProfileHero(profile.favorite,profile.avatar==='nobara'?'yuta':profile.avatar);
+ const phase=mugenCycle(data,day).phase;
+ const pair=({start:0,period:0,follicular:2,ovulation:4,luteal:6})[phase]??0;
+ const index=promoted?8:pair+(mugenOrdinal(day)%2);
+ const symbol=typeof mugenVoiceSymbols==='undefined'?'':mugenVoiceSymbols[hero]+' ';
+ return {heading:greeting+(name?', '+name:''),by:symbol+mugenHeroes[hero],text:mugenWelcomeLines[hero][index]};
+}
+function welcomeEnabled(){
+ try{return localStorage.getItem('mugen:welcome')!=='off'}catch{return true}
+}
+function welcomeSetting(section){
+ const row=mugenNode('label','reminder-row'),toggle=mugenNode('input');
+ toggle.type='checkbox';toggle.checked=welcomeEnabled();
+ const error=mugenNode('small','home-muted');error.setAttribute('role','status');
+ toggle.onchange=()=>{
+  try{
+   localStorage.setItem('mugen:welcome',toggle.checked?'on':'off');
+   error.textContent='';
+  }catch{toggle.checked=!toggle.checked;error.textContent='Не удалось сохранить настройку.'}
+ };
+ row.append(toggle,mugenNode('span','','Приветствие на главной'));
+ section.append(row,error);
+}
+let welcomeRefresh;
+function mountWelcome(line,heading){
+ const quote=mugenNode('div','welcome-quote'),by=mugenNode('strong'),text=mugenNode('span');
+ quote.append(by,text);line.append(quote);line.dataset.welcome='on';
+ let version=0;
+ function paint(profile={},promoted=false){
+  const view=mugenWelcome(storage.read()||{},profile,new Date(),promoted);
+  heading.textContent=view.heading;by.textContent=view.by;text.textContent=view.text;
+ }
+ async function refresh(){
+  const current=++version;
+  paint();
+  if(document.documentElement.dataset.mugenCloud!=='true'||document.hidden)return;
+  try{
+   const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+   if(!response.ok)return;
+   const session=await response.json(),id=session.account?.id;
+   if(!session.authenticated||!id||welcomeRefresh!==refresh||current!==version||document.hidden)return;
+   const profile=JSON.parse(localStorage.getItem('mugen:profile:v1:'+id))||{};
+   const key='mugen:welcome-rank:v1:'+id;
+   const previous=localStorage.getItem(key),level=mugenRank(storage.read()||{}).level;
+   const promoted=previous!==null&&Number(previous)<level;
+   paint(profile,promoted);
+   if(previous===null||promoted)localStorage.setItem(key,String(level));
+  }catch{} // Keep an anonymous greeting if the session cannot be verified.
+ }
+ welcomeRefresh=refresh;refresh();
+}
+document.addEventListener?.('visibilitychange',()=>welcomeRefresh?.());
 function mugenProfile(root,id,provider){
  const key='mugen:profile:v1:'+id;
  let saved={};
@@ -135,10 +210,7 @@ function mugenProfile(root,id,provider){
  const identity=mugenNode('div','profile-identity'),title=mugenNode('strong','',name||'Мой профиль');
  const sync=mugenNode('span','profile-sync','Синхронизация недоступна');
  sync.setAttribute('role','status');
- const heroes={
-  gojo:'Сатору Годзё',sukuna:'Рёмэн Сукуна',megumi:'Мэгуми Фусигуро',yuta:'Юта Оккоцу',
-  itadori:'Юдзи Итадори',nanami:'Кэнто Нанами',toji:'Тодзи Фусигуро',geto:'Сугуру Гэто'
- };
+ const heroes=mugenHeroes;
  const favorite=mugenNode('select'),heroField=mugenNode('label','home-field','Любимый герой');
  favorite.setAttribute('aria-label','Любимый герой');
  for(const [code,label] of Object.entries({auto:'По аватару или теме',...heroes})){
@@ -153,8 +225,7 @@ function mugenProfile(root,id,provider){
  for(const decoration of [seal,crest])decoration.setAttribute('aria-hidden','true');
  let cardChoice=favorite.value,cardAvatar=avatar;
  function paintCard(){
-  const themeHero=['gojo','sukuna','megumi','yuta','itadori','gojo','yuta'][selected]||'gojo';
-  const hero=Object.hasOwn(heroes,cardChoice)?cardChoice:Object.hasOwn(heroes,cardAvatar)?cardAvatar:themeHero;
+  const hero=mugenProfileHero(cardChoice,cardAvatar);
   card.dataset.hero=hero;
   heroName.textContent=heroes[hero];
  }
@@ -244,6 +315,7 @@ function mugenSettings(card){
  }
  const appearance=group('Оформление',section=>{
   themePanel(section);
+  welcomeSetting(section);
   section.append(group('Эффекты и оформление',mugenAppearancePanel));
  });
  extras.append(group('Коллекция техник',mugenTechniquePanel),
@@ -566,11 +638,12 @@ function themePanel(card){
 }
 let mugenPage=0,mugenEditing=false;
 screen.addEventListener('input',e=>{if(!e.target.closest?.('.sync-panel'))mugenEditing=true});
-function show(i){mugenPage=i;mugenEditing=false;if(i!==1)calendarSelected=null;screen.replaceChildren();const h=document.createElement('h1');h.textContent=i===0?'Сегодня':pages[i][0];
+function show(i){welcomeRefresh=null;mugenPage=i;mugenEditing=false;if(i!==1)calendarSelected=null;screen.replaceChildren();const h=document.createElement('h1');h.textContent=i===0?'Сегодня':pages[i][0];
 if(i===0){
  const date=new Date().toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});
  const line=mugenNode('div','today-title');
  line.append(h,mugenNode('span','',date[0].toUpperCase()+date.slice(1)));screen.append(line);
+ if(welcomeEnabled())mountWelcome(line,h);
  if(typeof mugenReminders!=='undefined')mugenReminders.history?.(line,screen);
 }else if(i===1){
  const line=mugenNode('div','today-title calendar-title');
