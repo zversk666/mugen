@@ -303,3 +303,5 @@ body:has(#pin-gate[open]){overflow:hidden}
 .pin-message{color:#ffb7bf;font-size:15px}
 .pin-message:empty{display:none}
 body[data-background] #pin-gate>*{visibility:hidden!important}
+.key-settings{border-top:1px solid #ffffff20;padding-top:14px}
+.key-settings .home-button,.pin-box .home-button{white-space:normal;overflow-wrap:anywhere;line-height:1.35;min-height:48px}
