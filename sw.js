@@ -1,4 +1,4 @@
-const CACHE='mugen-shell-v22.3';
+const CACHE='mugen-shell-v22.4';
 // Cloudflare builds replace this suffix with a digest of the published media.
 const MEDIA_CACHE='mugen-media-v21.0';
 const SHELL=[
@@ -83,8 +83,12 @@ self.addEventListener('fetch',event=>{
  event.respondWith(respond(request,staticFiles.get(url.href)));
 });
 
+async function historyChanged(){
+ const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+ for(const client of windows)if(client.url.startsWith(self.registration.scope))client.postMessage('mugen-history');
+}
 self.addEventListener('push',event=>event.waitUntil((async()=>{
- let title='MUGEN',body='У тебя напоминание',scheduledDay;
+ let sender='',title='MUGEN',body='У тебя напоминание',scheduledDay;
  try{
   const cache=await caches.open('mugen-reminders-v1');
   const prefs=await (await cache.match('./reminder-display')).json();
@@ -95,6 +99,7 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
   const voice=prefs.messages?.[day]||prefs.fallback?.[(Date.parse(day+'T00:00:00Z')/86400000)%8];
   const parts=[];
   if(voice){
+   sender=voice.name;
    title+=' · '+(voice.symbol?voice.symbol+' ':'')+voice.name;
    parts.push(voice.line);
    const scheduled=new Date(day+'T'+prefs.time+':00').getTime()/60000;
@@ -105,14 +110,27 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
   if(prefs.diary)parts.push('Время заполнить дневник.');
   if(parts.length)body=parts.join(' ');
  }catch{}
- await self.registration.showNotification(title,{body,icon:'./gojo-192.png',tag:'mugen-reminder'});
+ const at=Date.now(),id=at+'-'+crypto.randomUUID();
+ await self.registration.showNotification(title,{body,data:{id},icon:'./gojo-192.png',tag:'mugen-reminder'});
+ // Keep each displayed push separate so overlapping deliveries never overwrite one another.
+ try{
+  const log=await caches.open('mugen-history-v1');
+  await log.put('./received/'+id,new Response(JSON.stringify({at,sender,body})));
+  await historyChanged();
+ }catch{} // Local storage failures must not trigger another push.
  if(scheduledDay){
   try{await (await caches.open('mugen-reminders-v1')).put('./reminder-last-day',new Response(scheduledDay))}catch{}
  }
 })()));
 self.addEventListener('notificationclick',event=>{
+ const id=event.notification.data?.id;
  event.notification.close();
  event.waitUntil((async()=>{
+  if(/^\d+-[a-f0-9-]{36}$/.test(id))try{
+   const log=await caches.open('mugen-history-v1');
+   await log.put('./seen/'+id,new Response('1'));
+   await historyChanged();
+  }catch{}
   const windows=await self.clients.matchAll({type:'window'});
   const app=windows.find(client=>client.url.startsWith(self.registration.scope));
   return app?app.focus():self.clients.openWindow(self.registration.scope);

@@ -20,11 +20,17 @@ const pushManager={getSubscription:async()=>sub,subscribe:async options=>{
 class MessageChannel{
  constructor(){this.port1={close(){}};this.port2={send:()=>this.port1.onmessage({data:'reminders-v1'}),close(){}}}
 }
-const ctx=vm.createContext({MessageChannel,setTimeout,clearTimeout,window:{PushManager:{},Notification:{},addEventListener(){}},self,storage,
+const records=new Map(),historyCache={
+ keys:async()=>[...records.keys()].map(url=>({url})),
+ put:async(k,v)=>records.set(k,await v.text()),
+ match:async k=>records.has(k)?new Response(records.get(k)):undefined,
+ delete:async k=>records.delete(k)
+};
+const ctx=vm.createContext({mugenAvatarURL:id=>id+'.webp',MessageChannel,setTimeout,clearTimeout,window:{PushManager:{},Notification:{},addEventListener(){}},self,storage,
  navigator:{standalone:true,serviceWorker:{ready:Promise.resolve({pushManager,active:{postMessage:(m,[port])=>port.send()}})}},Notification:{permission:'granted'},
  document:{documentElement:{dataset:{mugenCloud:'true'}},createElement:t=>new Item(t),addEventListener(){}},
  localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
- caches:{open:async()=>({put:async(k,v)=>{if(k==='./reminder-last-day')lastDay=await v.text();else cache=await v.json()},
+ caches:{open:async name=>name==='mugen-history-v1'?historyCache:({put:async(k,v)=>{if(k==='./reminder-last-day')lastDay=await v.text();else cache=await v.json()},
  match:async k=>k==='./reminder-last-day'?(lastDay?new Response(lastDay):undefined):Response.json(cache)})},
  Response,Date,crypto,atob,btoa,queueMicrotask,fetch:async(url,options)=>{
   posted.push(options);return Response.json({key:'AQID'});
@@ -89,7 +95,7 @@ assert.equal(rotation.size,8);
 const root=new Item('div'),tree=n=>[n,...(n.children||[]).flatMap(tree)];
 const find=text=>tree(root).find(n=>n.textContent===text);
 async function event(name){
- let done;events[name]({notification:{close(){}},waitUntil:p=>done=p});await done;
+ let done;events[name]({notification:{data:notify?.data,close(){}},waitUntil:p=>done=p});await done;
 }
 (async()=>{
  api.mount(root);
@@ -133,6 +139,31 @@ async function event(name){
  cache={diary:true,events:[[Math.floor(Date.now()/60000),'start']]};
  await event('push');assert.match(notify.body,/месячных/);assert.match(notify.body,/дневник/);
  await event('notificationclick');assert(focused);
+ assert.equal(records.size,shown+1);
+ assert(records.has('./seen/'+notify.data.id));
+ assert(!JSON.stringify([...records]).includes(sub.endpoint));
+ const show=self.registration.showNotification;
+ self.registration.showNotification=async()=>{throw Error('denied')};
+ await assert.rejects(event('push'),/denied/);
+ assert.equal(records.size,shown+1);
+ self.registration.showNotification=show;
+ const line=new Item('div'),page=new Item('main');
+ api.history(line,page);
+ const bell=line.children[0],badge=bell.children[0],locate=label=>tree(page).find(x=>x.textContent===label);
+ await bell.onclick();
+ assert.equal(badge.textContent,String(shown-1));
+ assert(locate('Сатору Годзё'));assert(locate(voice.line));
+ assert(tree(page).some(n=>n.src==='gojo.webp'));
+ await locate('Отметить прочитанным').onclick();
+ assert.equal(badge.textContent,String(shown-2));
+ await locate('Прочитать все').onclick();assert(badge.hidden);
+ await locate('Удалить').onclick();assert.equal(records.size,(shown-1)*2);
+ ctx.confirm=()=>false;
+ await locate('Очистить').onclick();assert(records.size);
+ ctx.confirm=()=>true;
+ await locate('Очистить').onclick();assert.equal(records.size,0);
+ assert(locate('Здесь появятся новые уведомления.'));
+ assert.equal(cache.diary,true);assert(sub);
  await find('Проверить доставку').onclick();assert.equal(posted.at(-1).method,'POST');
  const sendTest=()=>find('Проверить доставку').onclick();
  const normal=ctx.fetch;
