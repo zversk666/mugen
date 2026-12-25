@@ -85,8 +85,10 @@ assert(tree(screen).some(n=>n.className==='calendar-mark'&&n.children[0]?.src.en
  assert.equal(cell(15).attrs['aria-pressed'],'true');
  assert(cell(15).className.includes('actual'));
  assert(tree(screen).some(el=>el.textContent==='Начало менструации'));
+ assert(tree(screen).some(el=>el.textContent==='Добавить запись'));
+ assert(!tree(screen).some(el=>el.className==='calendar-entry'));
  cell(26).onclick();
- assert(!tree(screen).some(el=>el.textContent==='Открыть дневник'));
+ assert(!tree(screen).some(el=>el.className==='calendar-open'||el.className==='calendar-entry'));
  assert(tree(screen).some(el=>el.textContent==='Будущая дата · только прогноз'));
  const handlers={};
  ctx.touchGrid={addEventListener:(name,fn)=>handlers[name]=fn};
@@ -123,7 +125,39 @@ assert.equal(dayCell.attrs['aria-pressed'],'true');
 assert.equal(dayCell.dataset.logged,'true');
 assert(!tree(screen).some(n=>n.tagName==='dialog'));
 assert(tree(screen).some(n=>n.textContent==='10-й день цикла'));
-tree(screen).find(n=>n.textContent==='Открыть дневник').onclick();assert(tree(screen).find(n=>n.tagName==='dialog').open);assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'Проверка');tree(screen).find(n=>n.textContent==='Закрыть карточку').onclick();assert(!tree(screen).some(n=>n.tagName==='dialog'));
+{
+ const preview=()=>tree(screen).find(n=>n.className==='calendar-entry');
+ const has=text=>tree(preview()).some(n=>n.textContent===text);
+ for(const text of ['Спокойное','Слабые','0/10','Проверка'])assert(has(text),text);
+ const before=store;
+ const pick=n=>tree(screen).find(el=>el.className?.startsWith('calendar-day')&&el.textContent===String(n)).onclick();
+ const click=text=>tree(screen).find(el=>el.textContent===text).onclick();
+ pick(23);
+ assert(!preview());
+ click('Добавить запись');
+ const dialog=tree(screen).find(el=>el.tagName==='dialog');
+ const chip=tree(tree(dialog).find(el=>el.className==='symptom-chips')).find(el=>el.className==='day-chip');
+ chip.onclick();
+ const note='<b>Только текст</b>\n'+'Я'.repeat(150);
+ tree(dialog).find(el=>el.tagName==='textarea').value=note;
+ tree(dialog).find(el=>el.tagName==='form').onsubmit({preventDefault(){}});
+ assert.equal(store.entries['2026-12-23'].note,note);
+ assert.equal(store.entries['2026-12-24'].note,'Проверка');
+ assert(has(chip.textContent)&&has(note));
+ assert(tree(preview()).some(el=>el.className==='calendar-note'&&!el.open));
+ assert(!has('Боль'));
+ click('Изменить запись');
+ const edit=tree(screen).find(el=>el.tagName==='dialog');
+ tree(edit).find(el=>el.tagName==='textarea').value='Исправлено';
+ tree(edit).find(el=>el.tagName==='form').onsubmit({preventDefault(){}});
+ assert(has('Исправлено')&&!has(note));
+ pick(26);
+ assert(!preview());
+ store=before;
+ vm.runInContext('calendarToday()',ctx);
+ assert(has('Проверка'));
+}
+tree(screen).find(n=>n.textContent==='Изменить запись').onclick();assert(tree(screen).find(n=>n.tagName==='dialog').open);assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'Проверка');tree(screen).find(n=>n.textContent==='Закрыть карточку').onclick();assert(!tree(screen).some(n=>n.tagName==='dialog'));
 vm.runInContext('show(2)',ctx);tree(screen).find(n=>n.textContent==='Запись за сегодня').onclick();assert.equal(tree(screen).find(n=>n.tagName==='textarea').value,'Проверка');vm.runInContext('show(0)',ctx);assert(!tree(screen).some(n=>n.tagName==='textarea'));
 const endField=()=>tree(screen).find(n=>n.className==='period-end-date');
 endField().value='2026-12-18';tree(screen).find(n=>n.textContent==='Отметить окончание').onclick();
@@ -146,7 +180,7 @@ tree(categories).find(n=>n.attrs?.['aria-label']==='Название новой 
 vm.runInContext('diaryEditing=null;show(2)',ctx);tree(screen).find(n=>n.textContent==='Запись за сегодня').onclick();tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').onclick();tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').onclick();tree(screen).find(n=>n.tagName==='form').onsubmit({preventDefault(){}});assert.deepEqual(store.entries['2026-12-24'].observations,[{category:'Сон',value:'Хороший'},{category:'Прогулка',value:'Была'}]);
 assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));let search=tree(screen).find(n=>n.attrs?.['aria-label']==='Поиск по записям');search.value='прогулка';search.oninput();assert(tree(screen).some(n=>n.className==='observation-value'&&n.textContent==='Была'));search.value='нет такого';search.oninput();assert(tree(screen).some(n=>n.textContent==='Записей не найдено.'));search.value='';search.oninput();
 vm.runInContext('show(4)',ctx);tree(screen).find(n=>n.attrs?.['aria-label']==='Скрыть категорию: Прогулка').onclick();vm.runInContext('statsTab=4;show(3)',ctx);assert(tree(screen).some(n=>n.attrs?.['aria-label']==='Прогулка: Была — 1'&&n.value===1));assert(tree(screen).some(n=>n.attrs?.['aria-label']==='Сон: Хороший — 1'&&n.value===1));
-vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24').onclick();tree(screen).find(n=>n.textContent==='Открыть дневник').onclick();assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').attrs['aria-pressed'],'true');assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').attrs['aria-pressed'],'true');
+vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('calendar-day')&&n.textContent==='24').onclick();tree(screen).find(n=>n.textContent==='Изменить запись').onclick();assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Прогулка: Была').attrs['aria-pressed'],'true');assert.equal(tree(screen).find(n=>n.attrs?.['aria-label']==='Сон: Хороший').attrs['aria-pressed'],'true');
 
 
 {
