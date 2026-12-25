@@ -230,6 +230,42 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  store=before;
  run('statsMonths=3;show(0)');
 }
+{
+ const before=store;
+ store={...before,theme:2,themeMode:'hybrid'};
+ const render=()=>vm.runInContext('selected=storage.read().theme;show(4)',ctx);
+ const byClass=cls=>tree(screen).find(n=>n.className===cls);
+ const byName=label=>tree(screen).find(n=>n.attrs?.['aria-label']===label);
+ render();
+ const gallery=byClass('theme-gallery');
+ assert.deepEqual(gallery.children.map(n=>n.dataset.character),['gojo','megumi','nobara','sukuna','itadori']);
+ assert.equal(byClass('theme-extra').children.length,2);
+ assert.equal(byName('Десять теней').attrs['aria-pressed'],'true');
+ assert.equal(byName('Чёрная вспышка').children[0].src,'./assets/calendar/itadori.webp');
+ const diary=tree(screen).find(n=>n.className==='settings-fold'&&n.children[0].textContent==='Дневник');
+ for(const name of ['Симптомы','Настроения','Категории'])assert(tree(diary).some(n=>n.tagName==='summary'&&n.textContent===name));
+ for(const [id,title] of ['Бесконечность','Зловещее святилище','Десять теней','Резонанс','Чёрная вспышка','Нейтральная','Истинная взаимная любовь'].entries()){
+  byName(title).onclick();
+  assert.equal(store.theme,id);
+  assert.equal(byName(title).attrs['aria-pressed'],'true');
+  assert.equal(tree(screen).filter(n=>n.className==='theme-tile'&&n.attrs['aria-pressed']==='true').length,1);
+ }
+ const mode=byName('Режим оформления');
+ mode.value='fixed';mode.onchange();
+ assert.deepEqual(store,{...before,theme:6,themeMode:'fixed'});
+ render();
+ assert.equal(byName('Режим оформления').value,'fixed');
+ assert.equal(byName('Истинная взаимная любовь').attrs['aria-pressed'],'true');
+ const write=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=()=>{throw Error('quota')};
+ byName('Бесконечность').onclick();
+ assert.equal(store.theme,6);
+ assert.equal(byName('Истинная взаимная любовь').attrs['aria-pressed'],'true');
+ assert.match(byClass('theme-message').textContent,/Не удалось/);
+ ctx.localStorage.setItem=write;
+ store=before;
+ vm.runInContext('selected=storage.read().theme;apply();show(0)',ctx);
+}
 (async()=>{const snapshot=JSON.stringify(store);let p=await vm.runInContext(`(async()=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey('test_password_only',salt);const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(storage.read())));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted))})()`,ctx);assert.equal(p,snapshot);vm.runInContext('show(4)',ctx);assert(!tree(screen).some(n=>n.className==='settings-group cloud-account'));let calls=[];ctx.fetch=async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({authenticated:false,availableProviders:[]})}};doc.documentElement.dataset.mugenCloud='true';vm.runInContext('show(4)',ctx);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/session');assert.equal(calls[0][1].body,undefined);assert.equal(calls[0][1].cache,'no-store');assert(tree(screen).some(n=>n.textContent==='Сервер доступен. Продолжаем в локальном режиме.'));assert.equal(JSON.stringify(store),snapshot);
 const click=async label=>{tree(screen).find(n=>n.textContent===label).onclick();await new Promise(r=>setImmediate(r))};
 ctx.location={hostname:'zversk666.github.io'};
@@ -255,6 +291,15 @@ assert(tree(screen).some(n=>n.action==='/api/auth/telegram/start'&&n.method==='p
 assert(tree(screen).some(n=>n.textContent==='Войти через Telegram'));
 signed=true;
 await click('Проверить подключение');
+const pencil=tree(screen).find(n=>n.attrs?.['aria-label']==='Изменить профиль');
+const profileEditor=tree(screen).find(n=>n.className==='home-form profile-edit');
+assert(profileEditor.hidden);
+pencil.onclick();
+assert(!profileEditor.hidden);
+assert.equal(pencil.attrs['aria-expanded'],'true');
+pencil.onclick();
+assert(profileEditor.hidden);
+assert(tree(screen).some(n=>n.textContent==='Активные сеансы'));
 assert(tree(screen).some(n=>n.textContent.startsWith('Вход выполнен через Google.')));
 assert(!tree(screen).some(n=>n.action==='/api/auth/google/start'));
 assert(tree(screen).some(n=>n.textContent.includes('Синхронизация недоступна')));
@@ -263,5 +308,6 @@ await click('Проверить подключение');
 assert(tree(screen).some(n=>n.textContent==='Обновить приложение'));
 await click('Выйти из аккаунта');
 assert(!signed);
+assert(!tree(screen).some(n=>n.textContent==='Активные сеансы'));
 assert(tree(screen).some(n=>n.textContent==='Войти с Яндекс ID'));
 ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==='Проверить подключение').onclick();await new Promise(r=>setImmediate(r));assert(tree(screen).some(n=>n.textContent==='Сервер недоступен. Дневник работает локально.'));assert.equal(JSON.stringify(store),snapshot);delete doc.documentElement.dataset.mugenCloud;store={};vm.runInContext('onboarding()',ctx);assert.equal(nav.hidden,true);console.log('PASS: date arithmetic, overdue, unknown, update settings, period start, daily log persistence, unchanged theme and backup reminder, encryption roundtrip including daily entry, onboarding access.');})().catch(err=>{console.error(err);process.exit(1)});
