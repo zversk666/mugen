@@ -357,6 +357,8 @@ body[data-background] #pin-gate>*{visibility:hidden!important}
 .key-settings{border-top:1px solid #ffffff20;padding-top:14px}
 .key-settings .home-button,.pin-box .home-button{white-space:normal;overflow-wrap:anywhere;line-height:1.35;min-height:48px}
 
+.reminder-preview{display:grid;gap:5px;padding:14px;border:1px solid #ffffff20;background:#ffffff08;border-radius:16px;line-height:1.4;overflow-wrap:anywhere}
+.reminder-preview strong{color:var(--accent)}
 .reminder-panel{padding-bottom:18px;grid-template-columns:minmax(0,1fr)}
 .reminder-panel [hidden]{display:none!important}
 .reminder-panel .home-muted{line-height:1.45;margin:0}

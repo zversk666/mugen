@@ -2,13 +2,14 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 const src=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 process.env.TZ='Asia/Novosibirsk';
 const events={},local=new Map(),storage={read:()=>data};
-let posted=[],sub=null,cache,notify,focused=false;
+let posted=[],sub=null,cache,notify,focused=false,lastDay,shown=0;
 class Item{
  constructor(tag){this.tag=tag;this.children=[];this.value=''}
+ replaceChildren(...items){this.children=items}
  append(...items){this.children.push(...items)}
  setAttribute(){}
 }
-const self={registration:{scope:'https://mugen.test/',showNotification:async(name,options)=>notify={name,...options}},
+const self={registration:{scope:'https://mugen.test/',showNotification:async(name,options)=>{shown++;notify={name,...options}}},
  clients:{matchAll:async()=>[{url:'https://mugen.test/',focus:()=>focused=true}]},addEventListener:(name,fn)=>events[name]=fn};
 const data={lastStart:'2026-12-01',cycleLength:28,periodLength:5,entries:{secret:'private'}};
 const pushManager={getSubscription:async()=>sub,subscribe:async options=>{
@@ -23,7 +24,8 @@ const ctx=vm.createContext({MessageChannel,setTimeout,clearTimeout,window:{PushM
  navigator:{standalone:true,serviceWorker:{ready:Promise.resolve({pushManager,active:{postMessage:(m,[port])=>port.send()}})}},Notification:{permission:'granted'},
  document:{documentElement:{dataset:{mugenCloud:'true'}},createElement:t=>new Item(t),addEventListener(){}},
  localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
- caches:{open:async()=>({put:async(k,v)=>cache=await v.json(),match:async()=>Response.json(cache)})},
+ caches:{open:async()=>({put:async(k,v)=>{if(k==='./reminder-last-day')lastDay=await v.text();else cache=await v.json()},
+ match:async k=>k==='./reminder-last-day'?(lastDay?new Response(lastDay):undefined):Response.json(cache)})},
  Response,Date,crypto,atob,btoa,queueMicrotask,fetch:async(url,options)=>{
   posted.push(options);return Response.json({key:'AQID'});
  }});
@@ -37,6 +39,40 @@ assert.deepEqual(plan().display,{});
 assert(plan(prefs,'2026-12-30T00:00').waiting);
 assert.deepEqual(plan({...prefs,diary:true}).schedule,{daily:true,times:[due-1440]});
 assert.deepEqual(plan({...prefs,before:false}).schedule.times,[due+2880]);
+const voices=vm.runInContext('mugenVoices',ctx);
+assert.equal(Object.keys(voices).length,8);
+for(const [name,...lines] of Object.values(voices))assert.equal(new Set(lines).size,8,name);
+const hybrid={...prefs,hybrid:true,diary:true,private:false};
+const messages=plan(hybrid,'2026-12-01T01:00').display.messages;
+const heroes=new Set();
+for(const [day,msg] of Object.entries(messages)){
+ heroes.add(msg.name);
+ assert.equal(typeof msg.line,'string');
+ const n=ctx.mugenOrdinal(day);
+ if(n%14&&n%4&&day<'2026-12-29'){
+  const phase=ctx.mugenCycle(data,day).phase;
+  const hero={start:'sukuna',period:'sukuna',follicular:'gojo',ovulation:'yuta',luteal:'megumi'}[phase];
+  assert.equal(msg.name,voices[hero][0]);
+ }
+}
+assert(heroes.size>=6);
+const privateHybrid={...hybrid,private:true};
+const privateDisplay=plan(privateHybrid).display;
+assert.deepEqual(privateDisplay,JSON.parse(JSON.stringify(ctx.mugenReminderPlan({},privateHybrid,new Date('2026-12-25T05:30')).display)));
+assert(!JSON.stringify(privateDisplay).includes('secret'));
+assert(!privateDisplay.events&&!privateDisplay.diary);
+assert.deepEqual(plan(hybrid).schedule,plan({...hybrid,hybrid:false}).schedule);
+const single=ctx.mugenReminderPlan(data,hybrid,new Date('2026-12-29T01:00'));
+assert.equal(single.schedule.times.length,1);
+assert.equal(single.schedule.times[0],due+2880);
+const alreadySent=ctx.mugenReminderPlan(data,hybrid,new Date('2026-12-29T01:00'),'2026-12-29');
+assert.equal(alreadySent.schedule.times[0],due+4320);
+const rotation=new Set();
+for(let i=0;i<60;i++){
+ const day=ctx.mugenDate(ctx.mugenOrdinal('2026-01-01')+i);
+ rotation.add(ctx.mugenVoiceFor(day,'period',null,true,'09:00').name);
+}
+assert.equal(rotation.size,8);
 const root=new Item('div'),tree=n=>[n,...(n.children||[]).flatMap(tree)];
 const find=text=>tree(root).find(n=>n.textContent===text);
 async function event(name){
@@ -53,6 +89,27 @@ async function event(name){
  assert(!posted[1].body.includes('private'));
  assert.deepEqual(cache,{});
  await event('push');assert.equal(notify.body,'У тебя напоминание');
+ const toggle=find('Гибридный режим · Реплики персонажей');
+ const checkbox=tree(root).find(item=>item.children?.includes(toggle)).children[0];
+ checkbox.checked=true;checkbox.onchange();
+ assert(tree(root).some(n=>n.textContent?.startsWith('MUGEN · ')));
+ await find('Сохранить уведомления').onclick();
+ assert.deepEqual(Object.keys(JSON.parse(posted.at(-1).body)).sort(),['daily','endpoint','times']);
+ const today=ctx.mugenDay();
+ const voice=cache.messages[today];
+ assert(voice);
+ await event('push');assert.equal(notify.name,'MUGEN · '+voice.name);assert.equal(notify.body,voice.line);
+ delete cache.messages[today];
+ await event('push');assert.equal(notify.name,'MUGEN · Юдзи Итадори');
+ assert(voices.itadori.includes(notify.body));
+ cache.messages[today]=voice;
+ const current=new Date();
+ cache.time=String(current.getHours()).padStart(2,'0')+':'+String(current.getMinutes()).padStart(2,'0');
+ cache.diary=true;cache.events=[[Math.floor(Date.now()/60000),'start']];
+ const count=shown;
+ await event('push');
+ assert.equal(shown,count+1);assert.equal(lastDay,today);
+ assert(notify.body.includes(voice.line));assert.match(notify.body,/месячных/);assert.match(notify.body,/дневник/);
  cache={diary:true,events:[[Math.floor(Date.now()/60000),'start']]};
  await event('push');assert.match(notify.body,/месячных/);assert.match(notify.body,/дневник/);
  await event('notificationclick');assert(focused);

@@ -1,16 +1,129 @@
+// Original lines. Only the local notification preview and worker see the selection.
+const mugenVoices={
+ sukuna:['Рёмэн Сукуна',
+  'Сегодня разрешаю тебе отдохнуть. Дважды повторять не стану.',
+  'Мир подождёт. Я так решил.',
+  'Кто там требует от тебя невозможного? Назови имя.',
+  'Отложи дела. Считай это приказом короля.',
+  'Трон свободен. Устраивайся поудобнее.',
+  'Если кто-то помешает твоей тишине, зови меня.',
+  'Хватит доказывать, что ты сильная. Я уже заметил.',
+  'Выбирай, чем себя побаловать. Сегодня я великодушен.'],
+ gojo:['Сатору Годзё',
+  'У сильнейшего есть план. Начнём с чего-нибудь сладкого?',
+  'Шесть глаз видят, что ты заслужила перерыв.',
+  'Кто сегодня сияет ярче меня? Ладно, признаю. Ты.',
+  'Я поставил Бесконечность между тобой и чужой суетой.',
+  'Есть минутка? Расскажи, что сегодня удалось.',
+  'Предлагаю миссию особого ранга. Найди повод улыбнуться.',
+  'Спорим, ты успела больше, чем думаешь?',
+  'Сладкое на мне. Выбор десерта за тобой.'],
+ yuta:['Юта Оккоцу',
+  'Рика оставила тебе место рядом с нами.',
+  'Если трудно подобрать слова, можно просто посидеть рядом.',
+  'Знаешь, мне тоже иногда нужно немного времени для себя.',
+  'Я хотел спросить, как ты. Можешь ответить одним словом.',
+  'Рика говорит, ты сегодня отлично справилась. Я согласен.',
+  'Давай запомним хотя бы одну хорошую мелочь.',
+  'Можно передумать и выбрать то, что тебе сейчас по душе.',
+  'Я немного волнуюсь за тебя. Удалось побыть в тишине?'],
+ megumi:['Мэгуми Фусигуро',
+  'Псы уже у двери. Пройдёмся?',
+  'Я прикрою. Возьми паузу.',
+  'Оставь одно важное дело. Остальные подождут.',
+  'Нужна тишина? Я понимаю.',
+  'Если планы изменились, составим другие.',
+  'Белый пёс лёг рядом с тобой. Кажется, ты ему нравишься.',
+  'Зови, если нужна помощь. Даже по мелочам.',
+  'Отдохни немного. Я постою на страже.'],
+ itadori:['Юдзи Итадори',
+  'Эй, как ты? Я весь внимание!',
+  'Выбирай фильм. Попкорн я уже нашёл!',
+  'Давай дадим друг другу пять за самую маленькую победу!',
+  'А что сегодня заставило тебя улыбнуться?',
+  'Если день вышел так себе, я всё равно в твоей команде!',
+  'Ставлю на тебя целую порцию рамена!',
+  'Есть минутка? Расскажи самое интересное за день!',
+  'Даже у Чёрной вспышки есть паузы. Устроим одну?'],
+ nanami:['Кэнто Нанами',
+  'Перерыв внесён в расписание. Прошу его соблюдать.',
+  'Сверхурочных сегодня не будет.',
+  'За свежим хлебом стоит выйти пораньше.',
+  'Чужая срочность не всегда требует вашего участия.',
+  'Предлагаю отложить этот вопрос до завтра.',
+  'Время на себя тоже стоит учитывать в планах.',
+  'Работа подождёт. Кофе уже остывает.',
+  'У вас есть полное право закончить на сегодня.'],
+ toji:['Тодзи Фусигуро',
+  'За эту миссию не платят. Отдыхай.',
+  'Мой совет? Сбереги силы для стоящего дела.',
+  'На этот раз ставлю на тебя.',
+  'Занята? Я могу подождать. Недолго.',
+  'Выбери удобный момент. Торопиться незачем.',
+  'Иногда лучший ход — уйти пораньше.',
+  'Перекусим? Только сегодня я угощаю.',
+  'За совет денег не возьму. Сделай паузу.'],
+ geto:['Сугуру Гэто',
+  'Я заварил чай. Найдёшь минуту?',
+  'Тишину тоже можно выбрать.',
+  'Оставим беспокойные мысли за порогом.',
+  'Даже в шумном городе есть тихие дворы. Поищем?',
+  'Чужие ожидания порой слишком тяжелы. Оставь их здесь.',
+  'У меня есть время выслушать тебя.',
+  'Давай прогуляемся, пока Сатору нас не нашёл.',
+  'Какую часть этого дня ты хотела бы сохранить?']
+};
+function mugenVoiceFor(day,phase,kind,privateText,time){
+ const n=mugenOrdinal(day);
+ const regular=['sukuna','gojo','yuta','megumi','itadori'];
+ const guests=['nanami','toji','geto'];
+ const byPhase={start:'sukuna',period:'sukuna',follicular:'gojo',ovulation:'yuta',luteal:'megumi'};
+ // Private rotation is independent of the cycle, including on forecast days.
+ let hero=privateText?regular[n%5]:byPhase[phase]||'itadori';
+ const guest=n%14===0;
+ if(guest)hero=guests[Math.floor(n/14)%3];
+ else if(!privateText){
+  if(kind==='start')hero='sukuna';
+  else if(kind==='before')hero='megumi';
+  else if(n%4===0&&phase!=='start')hero='itadori';
+ }
+ const [name,...lines]=mugenVoices[hero];
+ const hour=Number(time.slice(0,2));
+ const greeting=hour<5?'':hour<12?'Доброе утро! ':hour>=18?'Добрый вечер! ':'';
+ const index=guest?Math.floor(n/42):hero==='itadori'?Math.floor(n/4)+n:n;
+ return {name,line:greeting+lines[index%lines.length]};
+}
 // Device-only preferences. Use local calendar days, including across UTC midnight.
-function mugenReminderPlan(data,prefs,now=new Date()){
- const today=mugenDay(now),next=mugenCycle(data,today).next;
+function mugenReminderPlan(data,prefs,now=new Date(),lastDay=''){
+ const today=mugenDay(now),parameters=mugenCycleParameters(data),next=mugenCycle(data,today,parameters).next;
  const at=day=>Math.floor(new Date(day+'T'+prefs.time+':00').getTime()/60000);
  const current=Math.floor(now.getTime()/60000);
  const events=[];
  if(next&&prefs.before)events.push([at(mugenDate(mugenOrdinal(next)-prefs.days)),'before']);
  if(next&&prefs.start)events.push([at(next),'start']);
- const future=events.filter(([time])=>time>current);
- const daily=at(today)>current?at(today):at(mugenDate(mugenOrdinal(today)+1));
+ const future=events.filter(([time])=>time>current&&mugenDay(new Date(time*60000))!==lastDay);
+ const daily=at(today)>current&&today!==lastDay?at(today):at(mugenDate(mugenOrdinal(today)+1));
+ const display=prefs.private?{}:{diary:prefs.diary,events};
+ if(prefs.hybrid){
+  const messages={};
+  function prepare(day){
+   const kind=events.find(([minute])=>minute===at(day))?.[1];
+   const phase=prefs.private?'':mugenCycle(data,day,parameters).phase;
+   const voice=mugenVoiceFor(day,phase,kind,prefs.private,prefs.time);
+   messages[day]=voice;
+  }
+  // Prepare local dates so a background push needs no access to the diary.
+  for(let i=0;i<35;i++)prepare(mugenDate(mugenOrdinal(today)+i));
+  if(!prefs.private)for(const [time] of future)prepare(mugenDay(new Date(time*60000)));
+  // After a long absence use neutral lines instead of an outdated phase.
+  const [name,...lines]=mugenVoices.itadori;
+  display.fallback=lines.map(line=>({name,line}));
+  display.messages=messages;
+  display.time=prefs.time;
+ }
  return {
   schedule:{daily:prefs.diary,times:prefs.diary?[daily]:future.map(([time])=>time)},
-  display:prefs.private?{}:{diary:prefs.diary,events},
+  display,
   waiting:!prefs.diary&&!future.length
  };
 }
@@ -38,7 +151,9 @@ const mugenReminders=(()=>{
   await cache.put('./reminder-display',new Response(JSON.stringify(data)));
  }
  async function update(state,sub,force){
-  const plan=mugenReminderPlan(storage.read()||{},state.prefs);
+  const cache=await caches.open(cacheName);
+  const lastDay=await (await cache.match('./reminder-last-day'))?.text();
+  const plan=mugenReminderPlan(storage.read()||{},state.prefs,new Date(),lastDay);
   await display(plan.display);
   const marker=JSON.stringify(plan.schedule);
   if(force||state.sent!==marker||Date.now()-state.updated>=86400000){
@@ -100,9 +215,32 @@ const mugenReminders=(()=>{
   const time=node('input'),label=node('label','home-field','Местное время');
   time.type='time';time.value=prefs.time;label.append(time);panel.append(label);
   const privacy=toggle('Приватный текст на экране',prefs.private);
-  const preview=node('small','home-muted');panel.append(preview);
-  privacy.onchange=()=>{preview.textContent=privacy.checked?'«У тебя напоминание» — без подробностей.':'Текст может упоминать месячные и дневник на экране блокировки.'};
-  privacy.onchange();
+  const hybrid=toggle('Гибридный режим · Реплики персонажей',!!prefs.hybrid);
+  const preview=node('div','reminder-preview'),explanation=node('small','home-muted');
+  panel.append(preview,explanation);
+  function refreshPreview(){
+   const data=storage.read()||{};
+   const options={diary:diary.checked,before:before.checked,start:start.checked,days:Number(days.value),
+    private:privacy.checked,hybrid:hybrid.checked,time:time.value||'20:00'};
+   const plan=mugenReminderPlan(data,options);
+   const minute=plan.schedule.times[0];
+   const day=mugenDay(minute?new Date(minute*60000):new Date());
+   const voice=plan.display.messages?.[day]||plan.display.fallback?.[mugenOrdinal(day)%8];
+   const kind=plan.display.events?.find(([at])=>at===minute)?.[1];
+   const title=voice?'MUGEN · '+voice.name:'MUGEN';
+   const parts=voice?[voice.line]:[];
+   if(kind==='before')parts.push('По прогнозу скоро могут начаться месячные.');
+   if(kind==='start')parts.push('Сегодня предполагаемое начало месячных.');
+   if(plan.display.diary)parts.push('Время заполнить дневник.');
+   preview.replaceChildren(node('small','home-muted','Пример уведомления'),node('strong','',title),
+    node('span','',parts.join(' ')||'У тебя напоминание'));
+   explanation.textContent=privacy.checked?(hybrid.checked?'Без упоминания цикла и дневника. Персонажи сменяются независимо от фазы.':'Содержание напоминания скрыто.'):
+    (hybrid.checked?'Герой зависит от предполагаемой фазы. Иногда приходят реплики других персонажей. ':'')+
+    'На экране блокировки могут быть видны сведения о цикле и дневнике.';
+  }
+  for(const field of [hybrid,privacy,diary,days,start,time])field.onchange=refreshPreview;
+  before.onchange=()=>{advance.hidden=!before.checked;refreshPreview()};
+  refreshPreview();
   panel.append(node('small','home-muted','Одно уведомление в выбранное время. Прогноз относится к следующему циклу. Для подключения войди в аккаунт. Сервер получит адрес подписки и время отправки. Без ежедневного напоминания по датам отправки можно узнать прогноз. После выхода напоминания продолжатся до отключения.'));
   const status=node('p','home-muted',state?'Проверяем подписку…':'Уведомления выключены.');
   notice=status;status.setAttribute('role','status');
@@ -145,7 +283,7 @@ const mugenReminders=(()=>{
     const sub=existing||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
     existing=sub;
     const updated={device:read()?.device||encode(crypto.getRandomValues(new Uint8Array(32))),
-     prefs:{diary:diary.checked,before:before.checked,start:start.checked,private:privacy.checked,days:Number(days.value),time:time.value}};
+     prefs:{diary:diary.checked,before:before.checked,start:start.checked,private:privacy.checked,hybrid:hybrid.checked,days:Number(days.value),time:time.value}};
     write(updated);
     await update(updated,sub,true);
    }catch(e){
