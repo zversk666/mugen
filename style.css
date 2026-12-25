@@ -1350,8 +1350,9 @@ summary.technique-label :is(strong,.technique-seal){color:var(--accent);border-c
 }
 
 /* MUGEN 19.2 · Шесть глаз */
-[data-six-eyes]{touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[data-chimera],[data-six-eyes]{touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 [data-six-eyes] .day-art-slot{overflow:hidden}
+.calendar-hero[data-chimera] .day-art-slot:focus-visible,
 .calendar-hero[data-six-eyes] .day-art-slot:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .six-eyes-light{position:absolute;max-width:none;max-height:none;pointer-events:none;z-index:1}
 [data-six-eyes=active] .day-art-image{animation:eyes-dusk 3s ease-in-out both}

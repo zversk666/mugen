@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const root = fileURLToPath(new URL('../',import.meta.url));
 const out = join(root,'dist');
 const files = [
- 'index.html','app.js','sync.js','home.js','passkey.js','pin.js','reminders.js','style.css','sw.js','manifest.webmanifest','icon.svg','assets/shrine.webp','assets/sukuna-sign.mp4','assets/unlimited-void.mp4','assets/dogs.webp','assets/pool.webp','assets/shadows.svg','assets/roses.webp','assets/nails.webp','assets/resonance.svg','assets/itadori-eyes.webp','assets/lightning.webp','assets/fist.webp','assets/yuta-rika.webp','assets/love-domain.webp','assets/love-katana.webp',
+ 'index.html','app.js','sync.js','home.js','passkey.js','pin.js','reminders.js','style.css','sw.js','manifest.webmanifest','icon.svg','assets/shrine.webp','assets/sukuna-sign.mp4','assets/unlimited-void.mp4','assets/chimera-garden.mp4','assets/dogs.webp','assets/pool.webp','assets/shadows.svg','assets/roses.webp','assets/nails.webp','assets/resonance.svg','assets/itadori-eyes.webp','assets/lightning.webp','assets/fist.webp','assets/yuta-rika.webp','assets/love-domain.webp','assets/love-katana.webp',
  ...['sukuna','gojo','itadori'].map(name=>'assets/calendar/'+name+'.webp'),
  ...['sukuna','gojo','nobara','megumi'].map(name=>'assets/day-art/'+name+'.webp')
 ];

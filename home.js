@@ -427,6 +427,7 @@ const mugenTechniques=[
  {id:'dismantle',name:'Рассечение',who:'Сукуна',description:'Проведи по диагонали по портрету Сукуны на главной. Три алых разреза на мгновение рассекают пространство.'},
  {id:'domain',name:'Расширение территории · Зловещее святилище',who:'Сукуна',description:'Дважды коснись портрета Сукуны на главной. Одно касание закроет святилище.'},
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
+ {id:'chimera',name:'Расширение территории · Сад химерных теней',who:'Мэгуми',description:'Дважды коснись стандартного портрета Мэгуми на главной или в календаре. Коснись экрана, чтобы закрыть ролик.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
  {id:'copy',name:'Копирование',who:'Юта',description:'Коснись иллюстрации Юты в карточке дня. По обе стороны от портрета появятся две катаны.'},
  {id:'flash',name:'Чёрная вспышка',who:'Итадори',description:'От точки удара расходятся чёрные молнии.'},
@@ -460,6 +461,7 @@ function mugenTechniquePanel(section){
   if(!mugenDiscovered('copy'))section.append(mugenNode('p','home-muted','В календаре открой карточку дня возможной овуляции и коснись стандартной иллюстрации Юты.'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
   if(!mugenDiscovered('six-eyes'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Годзё на главной или в календаре. На главной также работает Shift + ↑.'));
+  if(!mugenDiscovered('chimera'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Мэгуми на главной или в календаре. На главной также работает Shift + ←.'));
   if(!mugenDiscovered('domain'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Сукуны на главной или нажми Shift + ← на карточке.'));
   if(!mugenDiscovered('awakening'))section.append(mugenNode('p','home-muted','Удерживай стандартный портрет Сукуны на главной две секунды или нажми Shift + ↑ на карточке.'));
   if(!mugenDiscovered('dismantle'))section.append(mugenNode('p','home-muted','Проведи по диагонали по стандартному портрету Сукуны на главной или нажми Shift + ↓ на карточке.'));
@@ -877,6 +879,14 @@ function mugenDomainVideo(hero,id,src,title){
    return video.play();
   }).catch(finish);
 }
+function mugenMegumiDomain(hero,slot,img){
+ const home=hero.classList?.contains?.('today-hero');
+ if(!home&&!hero.classList?.contains?.('calendar-hero'))return;
+ if(!mugenEffectsAllowed())return;
+ hero.dataset.chimera='ready';
+ const play=()=>mugenDomainVideo(hero,'chimera','./assets/chimera-garden.mp4','Сад химерных теней');
+ mugenPortraitDoubleTap(hero,slot,img,home,play,'ArrowLeft','Иллюстрация Мэгуми. Активировать Сад химерных теней.');
+}
 function mugenSixEyes(hero,slot,img){
  const home=hero.classList?.contains?.('today-hero');
  if(!home&&!hero.classList?.contains?.('calendar-hero'))return;
@@ -896,9 +906,9 @@ function mugenSixEyes(hero,slot,img){
    hero.dataset.sixEyes='ready';active=false;
   },3000);
  }
- mugenPortraitDoubleTap(hero,slot,img,home,play,'ArrowUp');
+ mugenPortraitDoubleTap(hero,slot,img,home,play,'ArrowUp','Иллюстрация Годзё. Активировать Шесть глаз.');
 }
-function mugenPortraitDoubleTap(hero,slot,img,home,play,key){
+function mugenPortraitDoubleTap(hero,slot,img,home,play,key,calendarLabel){
  let pending=null;
  function cancel(){
   if(pending)clearTimeout(pending.timer);
@@ -934,7 +944,7 @@ function mugenPortraitDoubleTap(hero,slot,img,home,play,key){
  if(!home){
   slot.tabIndex=0;
   slot.setAttribute('role','button');
-  slot.setAttribute('aria-label','Иллюстрация Годзё. Активировать Шесть глаз.');
+  slot.setAttribute('aria-label',calendarLabel);
  }
  (home?hero:slot).addEventListener('keydown',keyboard);
 }
@@ -1986,6 +1996,7 @@ function mugenDayArtwork(banner,phase,home=false,cache=null){
      mugenPortraitDoubleTap(banner,slot,img,true,()=>mugenShrineScene(banner),'ArrowLeft');
     }
    }
+   if(bundled&&key==='luteal')mugenMegumiDomain(banner,slot,img);
    if(bundled&&key==='follicular')mugenSixEyes(banner,slot,img);
   };
   img.onerror=()=>{const wasLocal=!!url;release();if(wasLocal&&slot.isConnected)img.src=fallback};
