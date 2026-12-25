@@ -1,32 +1,11 @@
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import worker from '../server/worker.mjs';
 import {resolveVerifiedIdentity,createSession,lookupSession,readSessionCookie,hashSessionToken,SESSION_TTL_SECONDS,SESSION_COOKIE} from '../server/accounts.mjs';
 
-// Real SQLite schema and transaction semantics, with a minimal D1-shaped adapter.
-// This is not a live Cloudflare integration test.
-const sqlite=new DatabaseSync(':memory:');
-sqlite.exec('PRAGMA foreign_keys=ON;');
-sqlite.exec(readFileSync(new URL('../server/migrations/0001_accounts.sql',import.meta.url),'utf8'));
-class Statement {
- constructor(sql,args=[]){this.sql=sql;this.args=args}
- bind(...args){return new Statement(this.sql,args)}
- run(){return {success:true,meta:sqlite.prepare(this.sql).run(...this.args)}}
- first(){return sqlite.prepare(this.sql).get(...this.args)??null}
- all(){return {success:true,results:sqlite.prepare(this.sql).all(...this.args)}}
-}
-const DB={
- prepare(sql){return new Statement(sql)},
- async batch(statements){
-  sqlite.exec('BEGIN');try{
-   const result=statements.map(s=>/^\s*SELECT/i.test(s.sql)?s.all():s.run());
-   sqlite.exec('COMMIT');return result
-  }catch(err){sqlite.exec('ROLLBACK');throw err}
- }
-};
+import {DB,sqlite} from './db.mjs';
 const base='https://mugen.example.test',env={DB,ASSETS:{fetch:async r=>new Response('static '+new URL(r.url).pathname)}};
 const request=(path,headers={},method='GET')=>new Request(base+path,{method,headers});
 const api=(path,headers={},method='GET')=>worker.fetch(request(path,headers,method),env);
@@ -61,7 +40,7 @@ assert.equal(await lookupSession(DB,request('/api/session',{Cookie:SESSION_COOKI
 assert.equal((await lookupSession(DB,request('/api/session',{Cookie:cookie}))).id,first);
 
 const health=await api('/api/health');
-assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'14.3',authentication:'not_configured',syncAvailable:false});
+assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.1',authentication:'not_configured',syncAvailable:false});
 assert.match(health.headers.get('Cache-Control'),/no-store/);
 assert.equal(health.headers.get('Access-Control-Allow-Origin'),null);
 const guest=await api('/api/session');
@@ -94,7 +73,7 @@ assert.match(invalid.headers.get('Set-Cookie'),/Max-Age=0/);
 await createSession(DB,first,{now:now-SESSION_TTL_SECONDS-1});
 await createSession(DB,fourth,{now});
 assert.equal(sqlite.prepare('SELECT count(*) AS n FROM sessions WHERE expires_at<=?').get(now).n,0);
-for(const path of ['/api','/api/account','/api/register','/api/auth/google/start','/api/sync','/api/login']){
+for(const path of ['/api','/api/account','/api/register','/api/auth/google/start','/api/login']){
  const result=await api(path,{Origin:base},'POST');assert.equal(result.status,404);
 }
 assert.equal(rowCount('accounts'),4);
@@ -112,7 +91,7 @@ assert(!readFileSync(new URL('../index.html',import.meta.url),'utf8').includes('
 const buildConfig=JSON.parse(readFileSync(new URL('../wrangler.jsonc.example',import.meta.url),'utf8'));
 assert.deepEqual(buildConfig.assets.run_worker_first,['/api','/api/*']);assert.equal(buildConfig.d1_databases[0].binding,'DB');
 assert(!existsSync(new URL('../dist/server/',import.meta.url)));
-console.log('PASS: SQLite account uniqueness, provider isolation, hashed expiring sessions, rotation, logout, origin checks, no password registration or sync, no-store API, failure sanitization and static asset allowlist.');
+console.log('PASS: SQLite account uniqueness, provider isolation, hashed expiring sessions, rotation, logout, origin checks, no password registration, no-store API, failure sanitization and static asset allowlist.');
 
 const start='/api/auth/yandex/start', callback='/api/auth/yandex/callback';
 assert.equal((await api(start,{Origin:base},'POST')).status,404);

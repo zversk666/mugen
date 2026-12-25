@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 const root = fileURLToPath(new URL('../',import.meta.url));
 const out = join(root,'dist');
 const files = [
- 'index.html','app.js','home.js','style.css','sw.js','manifest.webmanifest','icon.svg',
+ 'index.html','app.js','sync.js','home.js','style.css','sw.js','manifest.webmanifest','icon.svg',
  ...['sukuna','gojo','nobara','itadori'].map(name=>'assets/calendar/'+name+'.webp'),
  ...['sukuna','gojo','nobara','megumi'].map(name=>'assets/day-art/'+name+'.webp')
 ];
