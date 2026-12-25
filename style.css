@@ -1495,40 +1495,18 @@ body:has(.void-scene[open]){overflow:hidden}
 @keyframes yuta-echo{0%,100%{opacity:0}25%,65%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.yuta-copy{display:none}}
 
-/* MUGEN 19.7 · Зловещее святилище */
+/* MUGEN 19.7.1 · Показываем весь кадр, включая края жеста. */
 body:has(.shrine-scene[open]){overflow:hidden}
 .shrine-scene{
- position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;height:100dvh;
- max-width:none;max-height:none;overflow:hidden;background:#100002 url('./assets/shrine.webp') center/contain no-repeat;
+ position:fixed;inset:0;margin:0;border:0;box-sizing:border-box;
+ width:100%;height:100%;width:100dvw;height:100dvh;
+ max-width:none;max-height:none;overflow:hidden;background:#000;
+ padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
+         env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
 }
-.shrine-scene::backdrop{background:transparent}
-.shrine-scene[open]{animation:shrine-enter .32s ease-out both}
-.shrine-panorama,.shrine-sign{
- position:absolute;inset:0;width:100%;height:100%;max-height:none;pointer-events:none
+.shrine-scene::backdrop{background:#000}
+.shrine-scene .shrine-sign{
+ display:block;width:100%;height:100%;max-width:100%;max-height:100%;
+ object-fit:contain;object-position:center;pointer-events:none
 }
-.shrine-panorama{object-fit:cover;filter:brightness(.34) saturate(.9)}
-.shrine-sign{
- object-fit:contain;opacity:0;transition:opacity .32s;
- mask-image:linear-gradient(transparent calc(50% - 23.4vw),black calc(50% - 17vw),black calc(50% + 17vw),transparent calc(50% + 23.4vw))
-}
-.shrine-playing:not(.shrine-reveal) .shrine-sign{opacity:1}
-.shrine-reveal .shrine-panorama{filter:none;transition:filter .38s}
-.shrine-scene.shrine-reveal{animation:shrine-exit 2.7s ease-in both}
-.shrine-slash{
- position:absolute;left:-32%;width:164%;height:1.5px;opacity:0;
- background:linear-gradient(90deg,transparent,#ff223d 12%,#fff 42% 65%,#ff3841 85%,transparent);
- box-shadow:0 0 5px #ff1125,0 0 15px #e20b19;transform:rotate(var(--tilt));pointer-events:none
-}
-.shrine-reveal .shrine-slash{animation:shrine-cut .72s ease-out both}
-.shrine-scene .technique-toast{bottom:calc(18px + env(safe-area-inset-bottom));background:#200408db;border-color:#ff656966}
-@keyframes shrine-enter{from{opacity:0}to{opacity:1}}
-@keyframes shrine-exit{0%,80%{opacity:1}100%{opacity:0}}
-@keyframes shrine-cut{
- 0%{opacity:0;clip-path:inset(0 100% 0 0)}
- 22%{opacity:1;clip-path:inset(0)}
- 100%{opacity:0;clip-path:inset(0 0 0 28%)}
-}
-:root[data-motion=low] .shrine-slash:nth-of-type(even){display:none}
-:root[data-glow=low] .shrine-slash{box-shadow:none}
-@media(prefers-reduced-motion:reduce){.shrine-slash{display:none}}

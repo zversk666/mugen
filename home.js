@@ -855,75 +855,58 @@ function mugenSixEyesLayer(){
    .map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(i%3+1.5)+'"/>').join('')+'</g>';
  return svg;
 }
-// Fetch the entire short intro so offline playback needs no HTTP range requests.
+// A full blob keeps Safari's media range requests local even when offline.
 function mugenShrineScene(hero){
- if(!hero.isConnected||document.hidden||document.body.dataset.curtain||
-    document.querySelector('dialog[open]')||!mugenEffectsAllowed())return;
+ function allowed(){
+  return hero.isConnected&&!document.hidden&&!document.body.dataset.curtain&&mugenEffectsAllowed();
+ }
+ if(!allowed()||document.querySelector('dialog[open]'))return;
  const scene=mugenNode('dialog','shrine-scene');
  scene.setAttribute('aria-label','Зловещее святилище. Коснись экрана, чтобы закрыть');
- const art=mugenNode('img','shrine-panorama'),video=mugenNode('video','shrine-sign');
- art.alt='';art.draggable=false;
+ const video=mugenNode('video','shrine-sign');
  video.muted=true;video.playsInline=true;video.disablePictureInPicture=true;
  video.setAttribute('playsinline','');
  const controller=new AbortController();
- let url=null,timer,closed=false,revealed=false;
- function release(){
-  controller.abort();
-  video.onended=video.onerror=video.onplaying=null;
-  video.pause();video.removeAttribute('src');video.load();
-  if(url){URL.revokeObjectURL(url);url=null}
- }
+ let url=null,timer,closed=false,started=false;
  function finish(){
   if(closed)return;
   closed=true;clearTimeout(timer);
   document.removeEventListener('visibilitychange',hide);
   window.removeEventListener('pagehide',finish);
-  release();
+  controller.abort();
+  video.onended=video.onerror=video.onplaying=null;
+  video.pause();video.removeAttribute('src');video.load();
+  if(url)URL.revokeObjectURL(url);
   if(scene.open)scene.close();
   scene.remove();
+  // Keep the entire clip unobstructed, including the final hand sign.
+  if(started)mugenDiscover(mugenTechniques.find(t=>t.id==='domain'));
  }
  function hide(){if(document.hidden)finish()}
- function reveal(){
-  if(closed||revealed)return;
-  if(!hero.isConnected||document.hidden||document.body.dataset.curtain||!mugenEffectsAllowed())return finish();
-  revealed=true;clearTimeout(timer);
-  scene.classList.add('shrine-reveal');
-  timer=setTimeout(finish,2700);
-  mugenDiscover(mugenTechniques.find(t=>t.id==='domain'),scene);
- }
  scene.addEventListener('click',finish);
  scene.addEventListener('cancel',e=>{e.preventDefault();finish()});
  scene.addEventListener('close',finish);
- scene.append(art,video);
- for(let i=0;i<8;i++){
-  const slash=mugenNode('span','shrine-slash');
-  slash.setAttribute('aria-hidden','true');
-  slash.style.top=[68,24,52,84,38,61,17,75][i]+'%';
-  slash.style.setProperty('--tilt',[-24,32,-13,-37,19,44,-18,12][i]+'deg');
-  slash.style.animationDelay=(350+i*140)+'ms';
-  scene.append(slash);
- }
+ scene.append(video);
  document.body.append(scene);
  scene.showModal();
  document.addEventListener('visibilitychange',hide);
  window.addEventListener('pagehide',finish);
- art.src='./assets/malevolent-shrine.webp';
- video.onended=video.onerror=reveal;
+ video.onended=video.onerror=finish;
  video.onplaying=()=>{
-  if(closed||revealed)return;
-  clearTimeout(timer);
-  scene.classList.add('shrine-playing');
-  timer=setTimeout(reveal,5800);
+  if(closed||started)return;
+  if(!allowed())return finish();
+  started=true;clearTimeout(timer);
+  timer=setTimeout(finish,8500);
  };
- timer=setTimeout(reveal,2200);
+ timer=setTimeout(finish,5000);
  fetch('./assets/sukuna-sign.mp4',{signal:controller.signal})
   .then(response=>{if(!response.ok)throw Error();return response.blob()})
   .then(blob=>{
-   if(closed||revealed)return;
+   if(closed||!allowed())return finish();
    url=URL.createObjectURL(blob);
    video.src=url;
    return video.play();
-  }).catch(reveal);
+  }).catch(finish);
 }
 function mugenSixEyes(hero,slot,img){
  const home=hero.classList?.contains?.('today-hero');
