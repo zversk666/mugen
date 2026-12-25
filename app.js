@@ -2,6 +2,10 @@ const pages=[['Главная','⌂'],['Календарь','▦'],['Дневн�
 function mugenApplyAppearance(a=mugenAppearance()){const root=document.documentElement;root.dataset.glow=a.glow;root.dataset.motion=a.motion;root.dataset.art=a.art;root.dataset.easter=String(a.easter)}
 function mugenAppearancePanel(root){const panel=mugenNode('section','appearance-panel');panel.append(mugenNode('h2','','Эффекты и оформление'));let draft=mugenAppearance();const preview=mugenNode('div','appearance-preview'),orb=mugenNode('div','appearance-orb'),status=mugenNode('p','home-muted');preview.append(orb,mugenNode('strong','','Предварительный просмотр'));const controls=[];function field(key,title,options){const label=mugenNode('label','',title),select=mugenNode('select');for(const [v,t] of options){const o=mugenNode('option','',t);o.value=v;select.append(o)}select.value=draft[key];select.onchange=()=>{draft[key]=select.value;refresh()};controls.push([key,select]);label.append(select);panel.append(label)}const levels=[['off','Выключено'],['low','Слабое'],['normal','Стандартное'],['high','Выраженное']];field('glow','Свечение',levels);field('motion','Анимации',levels);field('art','Оформление иллюстраций',[['gradient','Плавное затемнение'],['plain','Без затемнения']]);const label=mugenNode('label','art-toggle','Пасхалки (будущие эффекты)'),check=mugenNode('input');check.type='checkbox';check.checked=draft.easter;check.onchange=()=>{draft.easter=check.checked;refresh()};label.append(check);panel.append(label,preview);function refresh(){preview.dataset.glow=draft.glow;preview.dataset.motion=draft.motion;preview.dataset.art=draft.art;status.textContent='Изменения ещё не сохранены.'}const save=mugenButton('Применить',()=>{if(storage.write({...storage.read(),appearance:{...draft}})){mugenApplyAppearance(draft);status.textContent='Настройки сохранены.'}else status.textContent='Не удалось сохранить настройки.'});const reset=mugenButton('Стандартное оформление',()=>{draft=mugenAppearance({});for(const [k,s] of controls)s.value=draft[k];check.checked=draft.easter;refresh()});const replay=mugenButton('Повторить анимацию',()=>{orb.classList.remove('appearance-play');void orb.offsetWidth;orb.classList.add('appearance-play')});status.setAttribute('role','status');panel.append(replay,save,reset,status);refresh();status.textContent='Настройки применяются после сохранения.';root.append(panel)}
 const accountMessages=new Map([
+ ['#account-linked','Способ входа привязан. Теперь он открывает этот же аккаунт.'],
+ ['#account-unlinked','Способ входа отвязан. Другие сеансы завершены.'],
+ ['#account-link-session','Сеанс или доступные способы входа изменились. Проверь аккаунт и повтори привязку.'],
+ ['#account-link-conflict','Привязка не выполнена. Проверь, не подключён ли этот способ. Аккаунт с облачной копией или несколькими входами перенести нельзя.'],
  ['#account','Сервер подтвердил вход, но браузер не передал сеанс. Нажми «Проверить подключение».'],
  ['#account-error','Вход не завершён. Начни вход заново.'],
  ['#account-cancel','Вход отменён.'],
@@ -131,6 +135,55 @@ function mugenSettings(card){
  }
 }
 const openSettings=new Set();
+function mugenMethods(actions,account,providers,enabled,message,refresh){
+ const list=mugenNode('div','home-form');
+ const connected=account.providers;
+ const active=connected.filter(key=>enabled.includes(key));
+ const notice=mugenNode('p','home-muted',message!=='#account'?accountMessages.get(message)||'':'');
+ notice.setAttribute('role','status');
+ list.append(notice,mugenNode('small','home-muted','Все подключённые способы открывают один аккаунт. Для облачной копии по-прежнему нужен ключ восстановления.'));
+ for(const [key,name] of providers){
+  const linked=connected.includes(key),available=enabled.includes(key);
+  if(!linked&&!available)continue;
+  const row=mugenNode('div','login-method');
+  row.append(mugenNode('span','',name));
+  const path='/api/auth/'+key+'/';
+  if(linked){
+   const keep=!active.some(other=>other!==key);
+   const button=mugenButton('Отвязать',async()=>{
+    if(keep||!confirm('Отвязать '+name+'? Остальные сеансы MUGEN завершатся. Проверь, что у тебя есть доступ к другому способу входа и сохранён ключ восстановления.'))return;
+    button.disabled=true;
+    try{
+     const response=await fetch(path+'unlink',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Mugen-Account':account.id}});
+     if(!response.ok)throw Error();
+     await refresh('#account-unlinked');
+    }catch{
+     notice.textContent='Не удалось подтвердить отвязку. Нажми «Проверить подключение».';
+     button.disabled=false;
+    }
+   });
+   button.disabled=keep;
+   button.setAttribute('aria-label','Отвязать '+name);
+   row.append(button,mugenNode('small','home-muted',!available?'Вход временно недоступен':keep?'Единственный доступный вход':'Подключён'));
+  }else{
+   const form=mugenNode('form',''),input=mugenNode('input','');
+   form.method='post';form.action=path+'link';
+   input.type='hidden';input.name='account';input.value=account.id;
+   const button=mugenNode('button','home-button','Привязать');
+   button.type='submit';button.setAttribute('aria-label','Привязать '+name);
+   form.addEventListener('submit',event=>{
+    if(!confirm('Привязать '+name+' к этому аккаунту? Выбери только свой профиль. Если у него отдельный аккаунт без облачной копии и других входов, он будет удалён, а его сеансы завершатся. Локальные записи останутся на устройствах. Имя и аватар не перенесутся. Перед переходом сохрани ключ восстановления.')){
+     event.preventDefault();return;
+    }
+    button.disabled=true;
+   });
+   form.append(input,button);row.append(form);
+   if(key==='google')row.append(mugenNode('small','home-muted','Google передаст адрес почты. MUGEN его не сохраняет.'));
+  }
+  list.append(row);
+ }
+ actions.append(mugenFold('Способы входа',list,!!notice.textContent));
+}
 let accountReturn='';
 function mugenCloudAccountPanel(root){
  if(document.documentElement.dataset.mugenCloud!=='true'){
@@ -175,8 +228,9 @@ function mugenCloudAccountPanel(root){
     status.textContent=(names.length===1?'Вход выполнен через '+names[0]:'Вход выполнен')+'.';
     const label=data.account?.id?mugenProfile(actions,data.account.id,names.join(' · ')):null;
     if(label)heading.hidden=status.hidden=true;
+    if(data.account?.id&&Array.isArray(data.account.providers))mugenMethods(actions,data.account,providers,data.availableProviders,message,check);
     const security=mugenNode('div','home-form profile-security');
-    const fold=mugenFold('Синхронизация и безопасность',security,!storage.read()?.onboardingComplete||!!message);
+    const fold=mugenFold('Синхронизация и безопасность',security,!storage.read()?.onboardingComplete||message==='#account');
     actions.append(fold);
     if(!data.syncAvailable||!data.account?.id){
      if(typeof mugenSync!=='undefined')mugenSync.stop();
@@ -194,7 +248,7 @@ function mugenCloudAccountPanel(root){
     status.textContent=logout?'Выход выполнен. Записи остались на устройстве.':
      (accountMessages.get(message)||'Локальный режим');
     actions.append(mugenNode('p','home-muted','Войди на этом устройстве, чтобы появилась кнопка «Проверить облачную копию». Записи отправятся только после подтверждения.'));
-    if(available.length>1)actions.append(mugenNode('p','home-muted','У каждого способа входа свой аккаунт. Чтобы открыть прежнюю облачную копию, выбери тот же способ входа.'));
+    if(available.length>1)actions.append(mugenNode('p','home-muted','Выбери прежний способ входа или тот, который ты привязал в настройках. Новый способ создаст отдельный аккаунт.'));
     for(const [key,name] of available){
      const form=mugenNode('form','home-form');
      form.method='post';form.action='/api/auth/'+key+'/start';
@@ -218,7 +272,7 @@ function mugenCloudAccountPanel(root){
    status.textContent=logout?'Не удалось подтвердить выход. Проверь подключение.':'Сервер недоступен. Дневник работает локально.';
   }finally{retry.disabled=false}
  }
- panel.append(actions,retry,mugenNode('small','home-muted','MUGEN 15.5 · Cloudflare'));root.append(panel);check(result);
+ panel.append(actions,retry,mugenNode('small','home-muted','MUGEN 15.6 · Cloudflare'));root.append(panel);check(result);
  panel.refreshSession=()=>check();
 }
 function apply(){const [,a,g,b]=themes[selected];for(const [k,v] of [['accent',a],['glow',g],['base',b]])document.documentElement.style.setProperty('--'+k,v);document.querySelector('meta[name=theme-color]').content=b;mugenApplyAppearance()}apply();function themePanel(card){const h=document.createElement('h2');h.textContent='Оформление';card.append(h);const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',String(i===selected));const sw=document.createElement('span');sw.className='swatch';sw.style.background=color;b.append(sw,document.createTextNode(name));b.onclick=()=>{selected=i;apply();const ok=storage.write({...storage.read(),theme:i});show(4);if(!ok){const msg=document.createElement('p');msg.textContent='Не удалось сохранить тему на устройстве.';screen.append(msg)}};list.append(b)});card.append(list)}function show(i){if(i!==1)calendarSelected=null;screen.replaceChildren();const h=document.createElement('h1');h.textContent=pages[i][0];screen.append(h);const card=document.createElement('section');card.className='card';if(i===0){card.className='home-dashboard';renderMugenHome(card)}else if(i===1){renderMugenCalendar(card)}else if(i===2){card.className='home-dashboard';renderMugenDiaryHistory(card)}else if(i===3){renderMugenStatistics(card)}else{const p=document.createElement('p');p.textContent=['','Календарь будет добавлен на следующем этапе.','История записей будет добавлена на следующем этапе.','Здесь появится статистика цикла.','Локальное хранение · Без подписок'][i];if(i===4)mugenSettings(card);else card.append(p)}screen.append(card);[...nav.children].forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(card.mugenOpenDialog)card.mugenOpenDialog()}pages.forEach(([name,icon],i)=>{const b=document.createElement('button');const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');const path=document.createElementNS(s.namespaceURI,'path');path.setAttribute('d',['M3 10 12 3l9 7v11h-6v-7H9v7H3z','M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16','M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5','M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16V5','M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2 2 M16.4 16.4l2 2 M18.4 5.6l-2 2 M7.6 16.4l-2 2 M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10'][i]);s.append(path);b.append(s,document.createTextNode(name));b.onclick=()=>show(i);nav.append(b)});show(0);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);

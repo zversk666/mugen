@@ -1,3 +1,4 @@
+import {linkVerified} from './links.mjs';
 import {randomToken, resolveVerifiedIdentity, createSession, readSessionCookie} from './accounts.mjs';
 
 // Map only known failures. Never send provider text, codes or tokens to the browser.
@@ -62,7 +63,7 @@ export function oauth(config) {
     return new Response(null, {status:303, headers});
   }
 
-  async function begin(env) {
+  async function begin(env, linkHash='') {
     const state = randomToken(), verifier = randomToken();
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
     const challenge = btoa(String.fromCharCode(...new Uint8Array(hash)))
@@ -72,7 +73,7 @@ export function oauth(config) {
       state, code_challenge:challenge, code_challenge_method:config.challengeMethod || 'S256'
     });
     if(config.scope)params.set('scope',config.scope);
-    return redirect(config.authorize + '?' + params, state + '.' + verifier);
+    return redirect(config.authorize + '?' + params, state + '.' + verifier + (linkHash ? '.' + linkHash : ''));
   }
 
   async function finish(request, env, params) {
@@ -84,8 +85,8 @@ export function oauth(config) {
       .map(c => c.trim()).filter(c => c.startsWith(flow + '='));
     if (cookies.length !== 1) return failed('cookie',false);
     const value = cookies[0].slice(flow.length + 1);
-    if (!/^[\w-]{43}\.[\w-]{43}$/.test(value)) return failed('cookie');
-    const [state, verifier] = value.split('.');
+    if (!/^[\w-]{43}\.[\w-]{43}(?:\.[a-f0-9]{64})?$/.test(value)) return failed('cookie');
+    const [state, verifier, linkHash] = value.split('.');
     if (params.getAll('state').length !== 1 || params.get('state') !== state) return failed('state',false);
     if (params.has('error')) return params.get('error') === 'access_denied' ? redirect('/#account-cancel') : failed('provider');
     const code = params.get('code');
@@ -111,9 +112,10 @@ export function oauth(config) {
       }
       if (!subject) return failed('identity');
       stage='database';
+      if(linkHash)return redirect('/#account-'+await linkVerified(env.DB,request,linkHash,config.name,subject));
       const id = await resolveVerifiedIdentity(env.DB, config.name, subject);
       stage='session';
-      const session = await createSession(env.DB, id, {previousToken:readSessionCookie(request)});
+      const session = await createSession(env.DB, id, {previousToken:readSessionCookie(request),identity:{provider:config.name,subject}});
       return redirect('/#account', '', session.cookie);
     } catch (error) {
       return error instanceof ExchangeError ? failed('token-' + error.message) : failed();
