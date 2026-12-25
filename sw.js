@@ -1,4 +1,4 @@
-const CACHE='mugen-shell-v22.0';
+const CACHE='mugen-shell-v22.1';
 // Cloudflare builds replace this suffix with a digest of the published media.
 const MEDIA_CACHE='mugen-media-v21.0';
 const SHELL=[
@@ -84,19 +84,31 @@ self.addEventListener('fetch',event=>{
 });
 
 self.addEventListener('push',event=>event.waitUntil((async()=>{
- let body='У тебя напоминание';
+ let title='MUGEN',body='У тебя напоминание',scheduledDay;
  try{
   const cache=await caches.open('mugen-reminders-v1');
   const prefs=await (await cache.match('./reminder-display')).json();
   const now=Math.floor(Date.now()/60000);
   const kind=prefs.events?.find(([at])=>now>=at&&now-at<=60)?.[1];
+  const date=new Date(now*60000);
+  const day=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+  const voice=prefs.messages?.[day]||prefs.fallback?.[(Date.parse(day+'T00:00:00Z')/86400000)%8];
   const parts=[];
+  if(voice){
+   title+=' · '+voice.name;
+   parts.push(voice.line);
+   const scheduled=new Date(day+'T'+prefs.time+':00').getTime()/60000;
+   if(now>=scheduled&&now-scheduled<=60)scheduledDay=day;
+  }
   if(kind==='before')parts.push('По прогнозу скоро могут начаться месячные.');
   if(kind==='start')parts.push('Сегодня предполагаемое начало месячных.');
   if(prefs.diary)parts.push('Время заполнить дневник.');
   if(parts.length)body=parts.join(' ');
  }catch{}
- await self.registration.showNotification('MUGEN',{body,tag:'mugen-reminder'});
+ await self.registration.showNotification(title,{body,tag:'mugen-reminder'});
+ if(scheduledDay){
+  try{await (await caches.open('mugen-reminders-v1')).put('./reminder-last-day',new Response(scheduledDay))}catch{}
+ }
 })()));
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
