@@ -1,6 +1,6 @@
 const pages=[['Главная','⌂'],['Календарь','▦'],['Дневник','✎'],['Статистика','▥'],['Настройки','⚙']];const screen=document.querySelector('#screen'),nav=document.querySelector('#nav');const storage={read(){try{return JSON.parse(localStorage.getItem('mugen:v1')||'{}')}catch{return {}}},write(value,fromCloud=false){try{localStorage.setItem('mugen:v1',JSON.stringify(value));if(!fromCloud)try{localStorage.setItem('mugen:edited:v1',String(Date.now()))}catch{}if(!fromCloud&&typeof mugenSync!=='undefined')queueMicrotask(mugenSync.changed);if(typeof mugenReminders!=='undefined')queueMicrotask(mugenReminders.sync);return true}catch{return false}}};const themes=[['Бесконечность','#9cbcff','#5269ce','#100d1c'],['Зловещее святилище','#ff8795','#a52e45','#1b0e16'],['Десять теней','#bba0ff','#6748a7','#120e20'],['Резонанс','#ffa9d0','#a64c78','#1b101c'],['Чёрная вспышка','#ff8c91','#9b2838','#150d13'],['Нейтральная','#c5c8d2','#686d80','#13151b'],['Истинная взаимная любовь','#e3c9ff','#8967b5','#161121']];let selected=storage.read()?.theme??0;if(!Number.isInteger(selected)||!themes[selected])selected=0;function mugenAppearance(data=storage.read()){const a=data.appearance||{};return {glow:['off','low','normal','high'].includes(a.glow)?a.glow:'normal',motion:['off','low','normal','high'].includes(a.motion)?a.motion:'normal',art:['plain','gradient'].includes(a.art)?a.art:'gradient',easter:a.easter!==false}}
 function mugenApplyAppearance(a=mugenAppearance()){const root=document.documentElement;root.dataset.glow=a.glow;root.dataset.motion=a.motion;root.dataset.art=a.art;root.dataset.easter=String(a.easter)}
-function mugenAppearancePanel(root){const panel=mugenNode('section','appearance-panel');panel.append(mugenNode('h2','','Эффекты и оформление'));let draft=mugenAppearance();const preview=mugenNode('div','appearance-preview'),orb=mugenNode('div','appearance-orb'),status=mugenNode('p','home-muted');preview.append(orb,mugenNode('strong','','Предварительный просмотр'));const controls=[];function field(key,title,options){const label=mugenNode('label','',title),select=mugenNode('select');for(const [v,t] of options){const o=mugenNode('option','',t);o.value=v;select.append(o)}select.value=draft[key];select.onchange=()=>{draft[key]=select.value;refresh()};controls.push([key,select]);label.append(select);panel.append(label)}const levels=[['off','Выключено'],['low','Слабое'],['normal','Стандартное'],['high','Выраженное']];field('glow','Свечение',levels);field('motion','Анимации',levels);field('art','Оформление иллюстраций',[['gradient','Плавное затемнение'],['plain','Без затемнения']]);const label=mugenNode('label','art-toggle','Пасхалки (будущие эффекты)'),check=mugenNode('input');check.type='checkbox';check.checked=draft.easter;check.onchange=()=>{draft.easter=check.checked;refresh()};label.append(check);panel.append(label,preview);function refresh(){preview.dataset.glow=draft.glow;preview.dataset.motion=draft.motion;preview.dataset.art=draft.art;status.textContent='Изменения ещё не сохранены.'}const save=mugenButton('Применить',()=>{if(storage.write({...storage.read(),appearance:{...draft}})){mugenApplyAppearance(draft);status.textContent='Настройки сохранены.'}else status.textContent='Не удалось сохранить настройки.'});const reset=mugenButton('Стандартное оформление',()=>{draft=mugenAppearance({});for(const [k,s] of controls)s.value=draft[k];check.checked=draft.easter;refresh()});const replay=mugenButton('Повторить анимацию',()=>{orb.classList.remove('appearance-play');void orb.offsetWidth;orb.classList.add('appearance-play')});status.setAttribute('role','status');panel.append(replay,save,reset,status);refresh();status.textContent='Настройки применяются после сохранения.';root.append(panel)}
+function mugenAppearancePanel(root){const panel=mugenNode('section','appearance-panel');panel.append(mugenNode('h2','','Эффекты и оформление'));let draft=mugenAppearance();const preview=mugenNode('div','appearance-preview'),orb=mugenNode('div','appearance-orb'),status=mugenNode('p','home-muted');preview.append(orb,mugenNode('strong','','Предварительный просмотр'));const controls=[];function field(key,title,options){const label=mugenNode('label','',title),select=mugenNode('select');for(const [v,t] of options){const o=mugenNode('option','',t);o.value=v;select.append(o)}select.value=draft[key];select.onchange=()=>{draft[key]=select.value;refresh()};controls.push([key,select]);label.append(select);panel.append(label)}const levels=[['off','Выключено'],['low','Слабое'],['normal','Стандартное'],['high','Выраженное']];field('glow','Свечение',levels);field('motion','Анимации',levels);field('art','Оформление иллюстраций',[['gradient','Плавное затемнение'],['plain','Без затемнения']]);const label=mugenNode('label','art-toggle','Пасхалки'),check=mugenNode('input');check.type='checkbox';check.checked=draft.easter;check.onchange=()=>{draft.easter=check.checked;refresh()};label.append(check);panel.append(label,preview);function refresh(){preview.dataset.glow=draft.glow;preview.dataset.motion=draft.motion;preview.dataset.art=draft.art;status.textContent='Изменения ещё не сохранены.'}const save=mugenButton('Применить',()=>{if(storage.write({...storage.read(),appearance:{...draft}})){mugenApplyAppearance(draft);status.textContent='Настройки сохранены.'}else status.textContent='Не удалось сохранить настройки.'});const reset=mugenButton('Стандартное оформление',()=>{draft=mugenAppearance({});for(const [k,s] of controls)s.value=draft[k];check.checked=draft.easter;refresh()});const replay=mugenButton('Повторить анимацию',()=>{orb.classList.remove('appearance-play');void orb.offsetWidth;orb.classList.add('appearance-play')});status.setAttribute('role','status');panel.append(replay,save,reset,status);refresh();status.textContent='Настройки применяются после сохранения.';root.append(panel)}
 const accountMessages=new Map([
  ['#account-linked','Способ входа привязан. Теперь он открывает этот же аккаунт.'],
  ['#account-unlinked','Способ входа отвязан. Другие сеансы завершены.'],
@@ -29,10 +29,30 @@ const accountMessages=new Map([
  ['#account-database','Не удалось открыть аккаунт в базе MUGEN.'],
  ['#account-session','Не удалось сохранить сеанс на сервере MUGEN.']
 ]);
+const settingIcons={
+ 'Способы входа':'M14 12a5 5 0 1 0-3-3L3 17v4h4v-3h3v-3z M17 7h.1',
+ 'Синхронизация и безопасность':'M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M8 12l3 3 5-6',
+ 'Блокировка экрана':'M6 10V8a6 6 0 0 1 12 0v2 M4 10h16v11H4Z M12 14v3',
+ 'Уведомления':'M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4Z M10 21h4',
+ 'Оформление':'M12 3a9 9 0 1 0 0 18q3 0 2-3t3-3q5 0 4-5a9 9 0 0 0-9-7Z M7 12h.2M9 8h.2M13 7h.2M17 10h.2',
+ 'Иллюстрации карточек дня':'M3 4h18v16H3Z M3 17l6-6 4 4 3-3 5 5 M16 8h.2',
+ 'Дневник':'M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15',
+ 'Резервные копии':'M3 4h18v5H3Z M5 9v11h14V9 M10 13h4',
+ 'Активные сеансы':'M11 17H2V4h17v4 M5 21h6 M8 17v4 M14 11h8v11h-8Z',
+ 'Изменить профиль':'M4 16 16 4l4 4L8 20l-5 1Z M13 7l4 4'
+};
+function settingIcon(label){
+ const icon=mugenNode('span','setting-icon');
+ icon.setAttribute('aria-hidden','true');
+ icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+settingIcons[label]+'"/></svg>';
+ return icon;
+}
 function mugenFold(title,content,expanded=false){
  const fold=mugenNode('details','settings-fold');
  fold.open=expanded;
- fold.append(mugenNode('summary','',title),content);
+ const summary=mugenNode('summary','',title);
+ if(settingIcons[title])summary.prepend(settingIcon(title));
+ fold.append(summary,content);
  return fold;
 }
 const mugenAvatars=[
@@ -68,7 +88,7 @@ function mugenProfile(root,id,provider){
  const name=typeof saved.name==='string'?saved.name.slice(0,32):'';
  let avatar=typeof saved.avatar==='string'?saved.avatar:'theme';
  const card=mugenNode('div','profile-card'),face=mugenNode('img','profile-face');
- face.alt='';face.src=mugenAvatarURL(avatar);
+ face.alt='';face.dataset.avatar=avatar;face.src=mugenAvatarURL(avatar);
  const identity=mugenNode('div','profile-identity'),title=mugenNode('strong','',name||'Мой профиль');
  const sync=mugenNode('span','profile-sync','Синхронизация недоступна');
  sync.setAttribute('role','status');
@@ -81,13 +101,13 @@ function mugenProfile(root,id,provider){
  preview.alt='Предпросмотр аватара';
  const buttons=[];
  function choose(value){
-  avatar=value;preview.src=mugenAvatarURL(value);
+  avatar=value;preview.dataset.avatar=value;preview.src=mugenAvatarURL(value);
   for(const [code,button] of buttons)button.setAttribute('aria-pressed',String(value===code));
  }
  for(const [code,label] of mugenAvatars){
   const button=mugenButton('',()=>{choose(code);message.textContent=''},'profile-choice');
   button.setAttribute('aria-label','Аватар: '+label);
-  const img=mugenNode('img');img.alt='';img.src=mugenAvatarURL(code);img.loading='lazy';
+  const img=mugenNode('img');img.alt='';img.dataset.avatar=code;img.src=mugenAvatarURL(code);img.loading='lazy';
   button.append(img,mugenNode('span','',label));buttons.push([code,button]);choices.append(button);
  }
  choose(avatar);
@@ -102,7 +122,7 @@ function mugenProfile(root,id,provider){
    if(!profile.name&&avatar==='theme')localStorage.removeItem(key);
    else localStorage.setItem(key,JSON.stringify(profile));
   }catch{message.textContent='Не удалось сохранить профиль. Проверь свободное место.';return}
-  title.textContent=profile.name||'Мой профиль';face.src=mugenAvatarURL(avatar);
+  title.textContent=profile.name||'Мой профиль';face.dataset.avatar=avatar;face.src=mugenAvatarURL(avatar);
   input.value=profile.name;message.textContent='Профиль сохранён на этом устройстве.';
  });
  file.onchange=async()=>{
@@ -116,27 +136,53 @@ function mugenProfile(root,id,provider){
  };
  input.oninput=()=>{message.textContent=''};
  edit.append(field,choices,row,mugenNode('p','home-muted','Имя и аватар сохраняются только в этом браузере. Чтобы вернуть профиль по умолчанию, очисти имя и выбери «По теме».'),save,message);
- root.append(card,mugenFold('Изменить профиль',edit));
+ const pencil=mugenButton('',()=>{
+  edit.hidden=!edit.hidden;
+  pencil.setAttribute('aria-expanded',String(!edit.hidden));
+ },'profile-pencil');
+ pencil.setAttribute('aria-label','Изменить профиль');
+ pencil.setAttribute('aria-expanded','false');
+ pencil.append(settingIcon('Изменить профиль'));
+ edit.hidden=true;
+ card.append(pencil);
+ root.append(card,edit);
  return sync;
 }
 function mugenSettings(card){
- mugenCloudAccountPanel(card);
- if(typeof mugenPin!=='undefined')mugenPin.mount(card);
- if(typeof mugenReminders!=='undefined')mugenReminders.mount(card);
- for(const [label,build] of [
-  ['Оформление',section=>{themePanel(section);mugenAppearancePanel(section)}],
-  ['Иллюстрации карточек дня',mugenArtSettings],
-  ['Симптомы',mugenSymptomSettings],['Настроения',mugenMoodSettings],
-  ['Категории',mugenCategorySettings],['Резервные копии',backupPanel]
- ]){
+ card.className='home-dashboard today-dashboard settings-dashboard';
+ const access=mugenNode('div','settings-stack'),extras=mugenNode('div','settings-stack');
+ const sessions=mugenNode('div','settings-sessions'),footer=mugenNode('div','settings-footer');
+ mugenCloudAccountPanel(card,sessions,footer);
+ function mount(module,label){
+  module.mount(access);
+  access.lastElementChild?.querySelector('summary')?.prepend(settingIcon(label));
+ }
+ if(typeof mugenPin!=='undefined')mount(mugenPin,'Блокировка экрана');
+ if(typeof mugenReminders!=='undefined')mount(mugenReminders,'Уведомления');
+ function group(label,build){
   const section=mugenNode('section','settings-group');
   build(section);
   const fold=mugenFold(label,section,openSettings.has(label));
-  fold.ontoggle=()=>{if(fold.isConnected)fold.open?openSettings.add(label):openSettings.delete(label)};
-  card.append(fold);
+  fold.ontoggle=()=>{
+   if(!fold.isConnected)return;
+   if(fold.open){openSettings.add(label);section.revealTheme?.()}
+   else openSettings.delete(label);
+  };
+  return fold;
  }
+ const appearance=group('Оформление',section=>{
+  themePanel(section);
+  section.append(group('Эффекты и оформление',mugenAppearancePanel));
+ });
+ extras.append(group('Иллюстрации карточек дня',mugenArtSettings),
+  group('Дневник',section=>section.append(
+   group('Симптомы',mugenSymptomSettings),
+   group('Настроения',mugenMoodSettings),
+   group('Категории',mugenCategorySettings))),
+  group('Резервные копии',backupPanel),sessions);
+ card.append(access,appearance,extras);
 }
-const openSettings=new Set();
+const openSettings=new Set(['Оформление']);
 function mugenSessions(actions,accountId){
  const content=mugenNode('div','home-form session-panel');
  const fold=mugenFold('Активные сеансы',content);
@@ -247,7 +293,7 @@ function mugenMethods(actions,account,providers,enabled,message,refresh){
  actions.append(mugenFold('Способы входа',list,!!notice.textContent));
 }
 let accountReturn='';
-function mugenCloudAccountPanel(root){
+function mugenCloudAccountPanel(root,sessions,footer){
  if(document.documentElement.dataset.mugenCloud!=='true'){
   if(typeof location!=='undefined'&&location.hostname==='zversk666.github.io'){
    const info=mugenNode('section','settings-group');
@@ -270,6 +316,9 @@ function mugenCloudAccountPanel(root){
  accountReturn='';
  async function check(message='',logout=false){
   if(logout&&typeof mugenSync!=='undefined')await mugenSync.disable();
+  sessions?.replaceChildren();
+  panel.dataset.signed='false';
+  if(footer&&panel.isConnected&&footer.parentNode!==panel)panel.append(footer);
   heading.hidden=status.hidden=false;
   retry.disabled=true;
   actions.replaceChildren();
@@ -289,12 +338,12 @@ function mugenCloudAccountPanel(root){
     const names=providers.filter(([key])=>data.account?.providers?.includes(key)).map(([,name])=>name);
     status.textContent=(names.length===1?'Вход выполнен через '+names[0]:'Вход выполнен')+'.';
     const label=data.account?.id?mugenProfile(actions,data.account.id,names.join(' · ')):null;
-    if(label)heading.hidden=status.hidden=true;
+    if(label){heading.hidden=status.hidden=true;panel.dataset.signed='true';if(footer&&footer.parentNode!==root)root.append(footer)}
     if(data.account?.id&&Array.isArray(data.account.providers))mugenMethods(actions,data.account,providers,data.availableProviders,message,check);
     const security=mugenNode('div','home-form profile-security');
     const fold=mugenFold('Синхронизация и безопасность',security,!storage.read()?.onboardingComplete||message==='#account');
     actions.append(fold);
-    if(data.account?.id)mugenSessions(actions,data.account.id);
+    if(data.account?.id)mugenSessions(sessions||actions,data.account.id);
     if(!data.syncAvailable||!data.account?.id){
      if(typeof mugenSync!=='undefined')mugenSync.stop();
      security.append(mugenNode('p','home-muted','Синхронизация недоступна для этой сессии. Нажми «Проверить подключение».'));
@@ -335,10 +384,76 @@ function mugenCloudAccountPanel(root){
    status.textContent=logout?'Не удалось подтвердить выход. Проверь подключение.':'Сервер недоступен. Дневник работает локально.';
   }finally{retry.disabled=false}
  }
- panel.append(actions,retry,mugenNode('small','home-muted','MUGEN 16.3.1 · Cloudflare'));root.append(panel);check(result);
+ panel.append(actions);
+ (footer||panel).append(retry,mugenNode('small','home-muted','MUGEN 16.7 · Cloudflare'));
+ if(footer)panel.append(footer);
+ root.append(panel);check(result);
  panel.refreshSession=()=>check();
 }
-function apply(){const [,a,g,b]=themes[selected];for(const [k,v] of [['accent',a],['glow',g],['base',b]])document.documentElement.style.setProperty('--'+k,v);document.querySelector('meta[name=theme-color]').content=b;mugenApplyAppearance()}apply();function themePanel(card){const h=document.createElement('h2');h.textContent='Оформление';card.append(h);const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',String(i===selected));const sw=document.createElement('span');sw.className='swatch';sw.style.background=color;b.append(sw,document.createTextNode(name));b.onclick=()=>{selected=i;apply();const ok=storage.write({...storage.read(),theme:i});show(4);if(!ok){const msg=document.createElement('p');msg.textContent='Не удалось сохранить тему на устройстве.';screen.append(msg)}};list.append(b)});card.append(list)}let mugenPage=0,mugenEditing=false;
+function apply(){const [,a,g,b]=themes[selected];for(const [k,v] of [['accent',a],['glow',g],['base',b]])document.documentElement.style.setProperty('--'+k,v);document.querySelector('meta[name=theme-color]').content=b;mugenApplyAppearance()}apply();
+function themePanel(card){
+ const gallery=mugenNode('div','theme-gallery'),dots=mugenNode('div','theme-dots');
+ gallery.setAttribute('role','group');
+ gallery.setAttribute('aria-label','Темы с персонажами');
+ dots.setAttribute('aria-hidden','true');
+ const extra=mugenNode('div','theme-extra'),buttons=new Map();
+ const status=mugenNode('p','theme-message');
+ status.setAttribute('role','status');
+ const mode=mugenNode('select');
+ mode.setAttribute('aria-label','Режим оформления');
+ for(const [id,title] of [['hybrid','Гибридный'],['fixed','Постоянный'],['dynamic','Динамический']]){
+  const option=mugenNode('option','',title);option.value=id;mode.append(option);
+ }
+ mode.value=storage.read()?.themeMode||'hybrid';
+ function refresh(){
+  for(const [i,{button,dot}] of buttons){
+   button.setAttribute('aria-pressed',String(i===selected));
+   if(dot)dot.dataset.active=String(i===selected);
+  }
+  for(const img of screen.querySelectorAll?.('img[data-avatar="theme"]')||[])img.src=mugenAvatarURL('theme');
+ }
+ function choose(i){
+  if(!storage.write({...storage.read(),theme:i})){
+   status.textContent='Не удалось сохранить тему на устройстве.';return;
+  }
+  status.textContent='';
+  selected=i;apply();refresh();
+ }
+ const characters=[[0,'gojo'],[2,'megumi'],[3,'nobara'],[1,'sukuna'],[4,'itadori']];
+ for(const [i,character] of [...characters,[5],[6]]){
+  const [name,color,glow]=themes[i];
+  const button=mugenButton('',()=>choose(i),'theme-tile');
+  button.setAttribute('aria-label',name);
+  button.style.setProperty('--tile-color',color);
+  button.style.setProperty('--tile-glow',glow);
+  let dot;
+  if(character){
+   const image=mugenNode('img');
+   image.alt='';image.src=mugenAvatarURL(character);
+   image.onerror=()=>{image.hidden=true};
+   button.dataset.character=character;
+   button.append(image);
+   dot=mugenNode('span');dots.append(dot);gallery.append(button);
+  }else extra.append(button);
+  button.append(mugenNode('span','',name));
+  buttons.set(i,{button,dot});
+ }
+ card.revealTheme=()=>{
+  const item=buttons.get(selected);
+  if(item?.dot)gallery.scrollLeft=item.button.offsetLeft-(gallery.clientWidth-item.button.offsetWidth)/2;
+ };
+ mode.onchange=()=>{
+  const data=storage.read();
+  if(!storage.write({...data,themeMode:mode.value})){
+   mode.value=data.themeMode||'hybrid';status.textContent='Не удалось сохранить режим.';return;
+  }
+  status.textContent='';
+ };
+ const row=mugenNode('label','theme-mode','Режим');row.append(mode);
+ card.append(gallery,dots,row,mugenFold('Другие темы',extra,selected>=5),status);
+ refresh();
+}
+let mugenPage=0,mugenEditing=false;
 screen.addEventListener('input',e=>{if(!e.target.closest?.('.sync-panel'))mugenEditing=true});
 function show(i){mugenPage=i;mugenEditing=false;if(i!==1)calendarSelected=null;screen.replaceChildren();const h=document.createElement('h1');h.textContent=i===0?'Сегодня':pages[i][0];
 if(i===0){
@@ -349,7 +464,9 @@ if(i===0){
  const line=mugenNode('div','today-title calendar-title');
  line.append(h,mugenButton('Сегодня',calendarToday,'calendar-today'));
  screen.append(line);
-}else if(i!==2&&i!==3)screen.append(h);const card=document.createElement('section');card.className='card';if(i===0){card.className='home-dashboard';renderMugenHome(card)}else if(i===1){renderMugenCalendar(card)}else if(i===2){card.className='home-dashboard';renderMugenDiaryHistory(card,h)}else if(i===3){renderMugenStatistics(card,h)}else{const p=document.createElement('p');p.textContent=['','Календарь будет добавлен на следующем этапе.','История записей будет добавлена на следующем этапе.','Здесь появится статистика цикла.','Локальное хранение · Без подписок'][i];if(i===4)mugenSettings(card);else card.append(p)}screen.append(card);[...nav.children].forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(card.mugenOpenDialog)card.mugenOpenDialog()}pages.forEach(([name,icon],i)=>{const b=document.createElement('button');const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');const path=document.createElementNS(s.namespaceURI,'path');path.setAttribute('d',['M3 10 12 3l9 7v11h-6v-7H9v7H3z','M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16','M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5','M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16V5','M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2 2 M16.4 16.4l2 2 M18.4 5.6l-2 2 M7.6 16.4l-2 2 M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10'][i]);s.append(path);b.append(s,document.createTextNode(name));b.onclick=()=>show(i);nav.append(b)});show(0);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
+}else if(i===4){
+ const line=mugenNode('div','today-title');line.append(h);screen.append(line);
+}const card=document.createElement('section');card.className='card';if(i===0){card.className='home-dashboard';renderMugenHome(card)}else if(i===1){renderMugenCalendar(card)}else if(i===2){card.className='home-dashboard';renderMugenDiaryHistory(card,h)}else if(i===3){renderMugenStatistics(card,h)}else{const p=document.createElement('p');p.textContent=['','Календарь будет добавлен на следующем этапе.','История записей будет добавлена на следующем этапе.','Здесь появится статистика цикла.','Локальное хранение · Без подписок'][i];if(i===4)mugenSettings(card);else card.append(p)}screen.append(card);[...nav.children].forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(card.mugenOpenDialog)card.mugenOpenDialog()}pages.forEach(([name,icon],i)=>{const b=document.createElement('button');const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');const path=document.createElementNS(s.namespaceURI,'path');path.setAttribute('d',['M3 10 12 3l9 7v11h-6v-7H9v7H3z','M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16','M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5','M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16V5','M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2 2 M16.4 16.4l2 2 M18.4 5.6l-2 2 M7.6 16.4l-2 2 M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10'][i]);s.append(path);b.append(s,document.createTextNode(name));b.onclick=()=>show(i);nav.append(b)});show(0);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
 let step=0;const draft={lastStart:'',cycleLength:28,periodLength:5,themeMode:'hybrid'};function onboarding(){nav.hidden=true;screen.replaceChildren();const card=document.createElement('section');card.className='card onboarding';const titles=['Добро пожаловать в MUGEN','Настройка цикла','Твой стиль','Конфиденциальность','Всё готово'];const progress=document.createElement('progress');progress.max=5;progress.value=step+1;card.append(progress);const h=document.createElement('h1');h.textContent=titles[step];card.append(h);function paragraph(t){const p=document.createElement('p');p.textContent=t;card.append(p)}function field(label,type,key,min,max){const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=type;input.value=draft[key];if(min!=null)input.min=min;if(max!=null)input.max=max;input.oninput=()=>draft[key]=type==='number'?(input.value===''?null:Number(input.value)):input.value;l.append(input);card.append(l);return input}let inputs=[];if(step===0){paragraph('Личный календарь цикла. Без подписок. Можно пользоваться без регистрации.');mugenCloudAccountPanel(card);backupPanel(card)}if(step===1){const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');inputs=[field('Первый день последних месячных','date','lastStart',null,today),field('Длительность цикла (дни)','number','cycleLength',1,365),field('Длительность менструации (дни)','number','periodLength',1,90)];paragraph('28 и 5 дней — ориентиры, не медицинская норма для каждого. Неизвестные значения можно оставить пустыми.');}if(step===2){const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const btn=document.createElement('button');btn.textContent=name;btn.style.borderColor=i===selected?color:'';btn.setAttribute('aria-pressed',String(i===selected));btn.onclick=()=>{selected=i;apply();onboarding()};list.append(btn)});card.append(list);const l=document.createElement('label');l.textContent='Режим оформления';const select=document.createElement('select');for(const [v,t] of [['hybrid','Гибридный'],['fixed','Постоянный'],['dynamic','Динамический']]){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o)}select.value=draft.themeMode;select.onchange=()=>draft.themeMode=select.value;l.append(select);card.append(l);paragraph('Автоматическая смена акцентов появится вместе с календарём.')}if(step===3)paragraph('Записи хранятся в браузере на этом устройстве. По умолчанию записи остаются здесь. При включении синхронизации в облако отправляется зашифрованная копия. Очистка данных браузера может удалить записи. Локальное хранение не является шифрованием или блокировкой доступа.');if(step===4)paragraph('Прогнозы будут приблизительными и не предназначены для контрацепции или диагностики.');const actions=document.createElement('div');actions.className='onboarding-actions';function button(t,fn,primary=false){const btn=document.createElement('button');btn.textContent=t;if(primary)btn.className='primary';btn.onclick=fn;actions.append(btn)}if(step>0)button('Назад',()=>{step--;onboarding()});if(step===1)button('Пропустить',()=>{draft.lastStart='';draft.cycleLength=null;draft.periodLength=null;step++;onboarding()});button(step===4?'Начать':'Далее',()=>{if(inputs.some(i=>!i.reportValidity()))return;if(step===1&&draft.cycleLength!=null&&draft.periodLength!=null&&draft.periodLength>draft.cycleLength){alert('Длительность менструации не должна превышать длительность цикла.');return}if(step<4){step++;onboarding();return}if(!storage.write({...storage.read(),...draft,theme:selected,onboardingComplete:true})){alert('Не удалось сохранить настройки. Проверь доступность хранилища.');return}nav.hidden=false;show(0)},true);card.append(actions);screen.append(card)}
 const enc=new TextEncoder(),dec=new TextDecoder();
 function b64(a){let s='';a=new Uint8Array(a);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}
