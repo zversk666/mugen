@@ -92,7 +92,7 @@ assert(!names.includes('assets/malevolent-shrine.webp'));
 assert(!names.includes('assets/calendar/nobara.webp'));
 assert(names.includes('assets/day-art/nobara.webp'));
 assert(names.includes('assets/shrine.webp'));
-for(const asset of ['unlimited-void.mp4','chimera-garden.mp4','yuta-rika.mp4','dogs.webp','pool.webp','shadows.svg','roses.webp','nails.webp','resonance.svg','itadori-eyes.webp','lightning.webp','fist.webp','yuta-rika.webp','love-domain.webp','love-katana.webp'])assert(names.includes('assets/'+asset));
+for(const asset of ['unlimited-void.mp4','chimera-garden.mp4','yuta-rika.mp4','black-flash.mp4','dogs.webp','pool.webp','shadows.svg','roses.webp','nails.webp','resonance.svg','itadori-eyes.webp','lightning.webp','fist.webp','yuta-rika.webp','love-domain.webp','love-katana.webp'])assert(names.includes('assets/'+asset));
 assert.match(readFileSync(new URL('../dist/index.html',import.meta.url),'utf8'),/data-mugen-cloud="true"/);
 const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
 const precache=readFileSync(new URL('../dist/sw.js',import.meta.url),'utf8');

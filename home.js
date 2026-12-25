@@ -431,6 +431,7 @@ const mugenTechniques=[
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
  {id:'rika',name:'Призыв Рики',who:'Юта',description:'Дважды коснись стандартного портрета Юты на главной или в календаре. Коснись экрана, чтобы закрыть ролик.'},
  {id:'copy',name:'Копирование',who:'Юта',description:'Коснись иллюстрации Юты в карточке дня. По обе стороны от портрета появятся две катаны.'},
+ {id:'impact',name:'Чёрная вспышка · Удар Итадори',who:'Итадори',description:'В теме «Чёрная вспышка» дважды коснись глаз Итадори вверху главной. Одно касание закроет ролик.'},
  {id:'flash',name:'Чёрная вспышка',who:'Итадори',description:'От точки удара расходятся чёрные молнии.'},
  {id:'love',name:'Истинная взаимная любовь',who:'Юта',description:'На мгновение открывается территория Юты.'}
 ];
@@ -459,6 +460,7 @@ function mugenTechniquePanel(section){
  section.append(count,meter);
  if(found.length<mugenTechniques.length){
   section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
+  if(!mugenDiscovered('impact'))section.append(mugenNode('p','home-muted','В теме «Чёрная вспышка» дважды коснись глаз Итадори над заголовком «Сегодня». В ролике есть яркие вспышки.'));
   if(!mugenDiscovered('rika'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Юты на главной или в календаре. С клавиатуры нажми Shift + ←.'));
   if(!mugenDiscovered('copy'))section.append(mugenNode('p','home-muted','В календаре открой карточку дня возможной овуляции и коснись стандартной иллюстрации Юты.'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
@@ -883,6 +885,17 @@ function mugenDomainVideo(hero,id,src,title){
    return video.play();
   }).catch(finish);
 }
+function mugenItadoriPortrait(root){
+ if(document.documentElement.dataset.flash!=='on'||!mugenEffectsAllowed())return;
+ // The eyes are part of the theme above the cycle card, independent of its phase.
+ const eyes=mugenNode('span','itadori-portrait');
+ const play=()=>{
+  if(document.documentElement.dataset.flash==='on')
+   mugenDomainVideo(eyes,'impact','./assets/black-flash.mp4','Чёрная вспышка · Удар Итадори');
+ };
+ mugenPortraitDoubleTap(eyes,eyes,eyes,false,play,null,'Глаза Итадори. Чёрная вспышка. В ролике есть яркие вспышки.');
+ root.append(eyes);
+}
 function mugenMegumiDomain(hero,slot,img){
  const home=hero.classList?.contains?.('today-hero');
  if(!home&&!hero.classList?.contains?.('calendar-hero'))return;
@@ -1098,6 +1111,7 @@ function renderMugenHome(root){
   if(forecast.range)info.append(mugenNode('p','home-muted','По истории · '+mugenPretty(forecast.range[0])+' — '+mugenPretty(forecast.range[1])));
   top.append(hero,info);
   root.append(top);
+  mugenItadoriPortrait(root);
   const actionGrid=mugenNode('div','home-action-grid');
   const start=mugenButton(data.lastStart===today?'Начало отмечено':'Отметить начало месячных',()=>{
     if(mugenDay()!==today){show(0);return}
