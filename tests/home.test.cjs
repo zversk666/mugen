@@ -5,7 +5,7 @@ const doc={createElement:t=>new Node(t),createElementNS:(ns,t)=>{const n=new Nod
 const tree=(x)=>[x,...(x.children||[]).flatMap(tree)];
 let store={onboardingComplete:true,lastStart:'2026-12-15',cycleLength:28,periodLength:5,theme:2,themeMode:'hybrid',backupReminderDays:7};
 const day=new Date('2026-12-24T12:00:00');class FixedDate extends Date{constructor(...a){super(...(a.length?a:[day]))}static now(){return day.getTime()}}
-const ctx=vm.createContext({document:doc,localStorage:{getItem:()=>JSON.stringify(store),setItem:(k,v)=>{store=JSON.parse(v)}},navigator:{},console,TextEncoder,TextDecoder,Date:FixedDate,crypto:globalThis.crypto,btoa,atob,confirm:()=>true,alert:()=>{},location:{reload(){}}});
+const ctx=vm.createContext({document:doc,localStorage:{getItem:k=>k==='mugen:v1'?JSON.stringify(store):null,setItem:(k,v)=>{if(k==='mugen:v1')store=JSON.parse(v)}},navigator:{},console,TextEncoder,TextDecoder,Date:FixedDate,crypto:globalThis.crypto,btoa,atob,confirm:()=>true,alert:()=>{},location:{reload(){}}});
 vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../home.js'),'utf8')+'\n'+fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8'),ctx);
 const calc=(d,t)=>JSON.parse(vm.runInContext('JSON.stringify(mugenCycle('+JSON.stringify(d)+','+JSON.stringify(t)+'))',ctx));
 const adaptive=vm.runInContext("mugenForecast({forecastMode:'adaptive',lastStart:'2026-12-15',periodStarts:['2026-09-20','2026-10-18','2026-11-16'],cycleLength:30,periodLength:5},'2026-12-24')",ctx);assert.equal(adaptive.ready,true);assert.equal(adaptive.length,29);assert.equal(adaptive.range[0],'2027-01-12');assert.equal(adaptive.range[1],'2027-01-13');

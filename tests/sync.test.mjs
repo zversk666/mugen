@@ -38,6 +38,7 @@ class Element {
  replaceChildren(...nodes){this.children=[];this.append(...nodes)}
  setAttribute(k,v){this.attrs[k]=v}
  removeAttribute(k){delete this.attrs[k]}
+ querySelector(){return null}
  addEventListener(){}
  reportValidity(){return true}
 }
@@ -295,6 +296,76 @@ await b.click(check);
 await b.click('Удалить копию из облака');
 assert.equal(await snapshot(),null);
 assert.equal(b.local().theme,3);
+// Trusted browser pulls only when the acknowledged diary is unchanged.
+const historyButton='История облачных копий';
+const chrome=device(original,undefined,'',cookie,new Map());
+await delay(30);
+await chrome.click(check);await chrome.click('Создать ключ восстановления');
+const newKey=tree(chrome.screen).find(n=>n.tagName==='textarea').value;
+chrome.input(newKey);await chrome.click('Включить и отправить копию');
+const chromeKeys=new Map();
+chrome.ctx.indexedDB=keyDB(chromeKeys);
+await chrome.click(trust);
+const safari=device(original);
+await delay(30);await safari.click(check);safari.input(newKey);await safari.click(unlock);
+const nextDiary={...original,periodStarts:['2026-01-01','2026-01-28'],lastStart:'2026-01-28',
+ entries:{...original.entries,'2026-01-28':{note:'second-private-note'}}};
+safari.evaluate('storage.write('+JSON.stringify(nextDiary)+')');
+await safari.click('Синхронизировать сейчас');
+const updated=await snapshot();
+const chromeAgain=device(original,chrome.store,'',cookie,new Map(chromeKeys));
+await delay(80);
+assert.deepEqual(chromeAgain.local(),nextDiary);
+assert.deepEqual(await snapshot(),updated);
+// File export records its timestamp separately without dispatching a diary write.
+chromeAgain.ctx.File=File;
+let exported;
+chromeAgain.ctx.navigator.canShare=()=>true;
+chromeAgain.ctx.navigator.share=async({files})=>{exported=files[0]};
+byLabel(chromeAgain,'Пароль копии').value='example-test-passphrase';
+await chromeAgain.click('Подготовить зашифрованную копию');
+await chromeAgain.click('Сохранить файл на устройство');
+assert(exported.size>0);
+assert(chromeAgain.store.has('mugen:export:v1'));
+assert.deepEqual(chromeAgain.local(),nextDiary);
+await delay(850);
+assert.deepEqual(await snapshot(),updated);
+const unsaved=device({...original,theme:5},chrome.store,'',cookie,new Map(chromeKeys));
+await delay(70);
+assert(unsaved.find('Восстановить из облака'));
+assert.equal(unsaved.local().theme,5);
+assert.deepEqual(await snapshot(),updated);
+// An empty browser cannot overwrite a populated copy through auto-save.
+chromeAgain.evaluate('storage.write({onboardingComplete:true,theme:2,entries:{}})');
+await delay(900);
+assert.deepEqual(await snapshot(),updated);
+assert(chromeAgain.find('Восстановить из облака'));
+assert(tree(chromeAgain.screen).some(n=>n.textContent?.includes('отмеченных циклов — 2')));
+chromeAgain.ctx.confirm=()=>false;
+await chromeAgain.click('Заменить облачную копию местной');
+assert.deepEqual(await snapshot(),updated);
+chromeAgain.ctx.confirm=()=>true;
+await chromeAgain.click('Восстановить из облака');
+assert.deepEqual(chromeAgain.local(),nextDiary);
+await chromeAgain.click(historyButton);
+const choose=d=>d.click(tree(d.screen).find(n=>n.textContent?.startsWith('Версия 1 ·')).textContent);
+await choose(chromeAgain);
+assert.deepEqual(chromeAgain.local(),nextDiary);
+assert.deepEqual(await snapshot(),updated);
+chromeAgain.ctx.confirm=()=>false;
+await chromeAgain.click('Восстановить эту версию');
+assert.deepEqual(await snapshot(),updated);
+chromeAgain.ctx.confirm=()=>true;
+await chromeAgain.click('Восстановить эту версию');
+assert.deepEqual(chromeAgain.local(),original);
+const restored=await snapshot();
+assert.notEqual(restored.revision,updated.revision);
+assert(!JSON.stringify(chromeAgain.requests).includes('private-note'));
+await chromeAgain.click(historyButton);
+await choose(chromeAgain);
+await chromeAgain.click('Восстановить эту версию');
+assert.deepEqual(chromeAgain.local(),nextDiary);
+console.log('PASS: trusted refresh, conflict detection, empty diary protection, preview, recovery and undo');
 // The device panel loads only on demand and uses real Worker routes.
 await login(id);
 await login(id);
