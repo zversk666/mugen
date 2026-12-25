@@ -61,7 +61,7 @@ assert.equal(await lookupSession(DB,request('/api/session',{Cookie:SESSION_COOKI
 assert.equal((await lookupSession(DB,request('/api/session',{Cookie:cookie}))).id,first);
 
 const health=await api('/api/health');
-assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'14.2',authentication:'not_configured',syncAvailable:false});
+assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'14.3',authentication:'not_configured',syncAvailable:false});
 assert.match(health.headers.get('Cache-Control'),/no-store/);
 assert.equal(health.headers.get('Access-Control-Allow-Origin'),null);
 const guest=await api('/api/session');
@@ -191,4 +191,84 @@ try{
  assert.equal(await lookupSession(DB,request('/',{Cookie:b})),null);
  console.log('PASS: Yandex OAuth mock, PKCE, origin, state, cancellation, client mismatch, session rotation and logout.');
 }finally{globalThis.fetch=realFetch}
-sqlite.close();
+
+const googleStart='/api/auth/google/start', googleCallback='/api/auth/google/callback';
+const googleClient='123-test.apps.googleusercontent.com', secret='test-only-secret';
+env.GOOGLE_CLIENT_ID=googleClient;
+const available=async()=> (await (await api('/api/session')).json()).availableProviders;
+assert.deepEqual(await available(),['yandex']);
+assert.equal((await api(googleStart,{Origin:base},'POST')).status,404);
+env.GOOGLE_CLIENT_SECRET=secret;
+assert.deepEqual(await available(),['yandex','google']);
+delete env.YANDEX_CLIENT_ID;
+assert.deepEqual(await available(),['google']);
+env.YANDEX_CLIENT_ID='testclient';
+assert.equal((await api(googleStart)).status,405);
+assert.equal((await api(googleStart,{Origin:'https://other.example'},'POST')).status,403);
+assert.equal((await api(googleCallback,{},'POST')).status,405);
+const beforeGoogle=rowCount('accounts');
+let requests=0,mode='ok',expectedChallenge;
+globalThis.fetch=async (url,options)=>{
+ requests++;
+ assert.equal(options.redirect,'error');
+ if(url==='https://oauth2.googleapis.com/token'){
+  assert.equal(options.method,'POST');
+  const body=options.body;
+  assert.equal(body.get('code'),'googlecode');
+  assert.equal(body.get('client_id'),googleClient);
+  assert.equal(body.get('client_secret'),secret);
+  assert.equal(body.get('redirect_uri'),base+googleCallback);
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body.get('code_verifier')));
+  assert.equal(Buffer.from(digest).toString('base64url'),expectedChallenge);
+  if(mode==='reject')return new Response('private-error',{status:400});
+  return Response.json({access_token:'private-token',id_token:'unused'});
+ }
+ assert.equal(url,'https://openidconnect.googleapis.com/v1/userinfo');
+ assert.equal(options.headers.Authorization,'Bearer private-token');
+ return Response.json({sub:mode==='missing'?undefined:'1234567890',email:'private@example.test'});
+};
+async function googleFlow(){
+ const response=await api(googleStart,{Origin:base},'POST');
+ assert.equal(response.status,303);
+ const url=new URL(response.headers.get('Location'));
+ assert.equal(url.origin+url.pathname,'https://accounts.google.com/o/oauth2/v2/auth');
+ assert(!url.href.includes(secret));
+ const q=url.searchParams;
+ assert.equal(q.get('client_id'),googleClient);
+ assert.equal(q.get('redirect_uri'),base+googleCallback);
+ assert.equal(q.get('scope'),'openid email');
+ assert.equal(q.get('code_challenge_method'),'S256');
+ expectedChallenge=q.get('code_challenge');
+ const Cookie=response.headers.get('Set-Cookie').split(';')[0];
+ assert.match(Cookie,/^__Host-mugen_google=/);
+ return (query='code=googlecode',route=googleCallback)=>api(route+'?state='+q.get('state')+'&'+query,
+  {Cookie,'Sec-Fetch-Site':'cross-site'});
+}
+try{
+ const location=res=>res.headers.get('Location');
+ assert.equal(location(await (await googleFlow())('error=access_denied')),'/#account-cancel');
+ assert.equal(location(await (await googleFlow())('code=googlecode&state=fake')),'/#account-error');
+ assert.equal(location(await (await googleFlow())('code=googlecode',callback)),'/#account-error');
+ assert.equal(requests,0);
+ for(mode of ['reject','missing']){
+  const res=await (await googleFlow())();
+  assert.equal(location(res),'/#account-error');
+  assert.match(res.headers.get('Set-Cookie'),/Max-Age=0/);
+  assert.equal(rowCount('accounts'),beforeGoogle);
+ }
+ mode='ok';
+ for(let i=0;i<2;i++){
+  const res=await (await googleFlow())();
+  assert.equal(location(res),'/#account');
+  const Cookie=res.headers.getSetCookie()[1].split(';')[0];
+  const info=await (await api('/api/session',{Cookie})).json();
+  assert.deepEqual(info.account.providers,['google']);
+  assert(!/private-token|private[@]example.test|1234567890|test-only-secret/.test(JSON.stringify([info,[...res.headers]])));
+  assert.equal(rowCount('accounts'),beforeGoogle+1);
+  assert.equal(info.account.id,await resolveVerifiedIdentity(DB,'google','1234567890'));
+  assert.notEqual(info.account.id,await resolveVerifiedIdentity(DB,'yandex','1234567890'));
+  await api('/api/logout',{Cookie,Origin:base},'POST');
+  assert.equal(await lookupSession(DB,request('/',{Cookie})),null);
+ }
+ console.log('PASS: Google mock, provider isolation, missing configuration, state, PKCE, cancellation, failures, repeat login and logout.');
+}finally{globalThis.fetch=realFetch;sqlite.close()}
