@@ -127,7 +127,7 @@ async function event(name){
   assert.deepEqual(calls,['POST','PUT','POST']);
   assert(find('Служба доставки приняла запрос. Проверь уведомления iPhone.'));
  }
- for(const [status,detail,message] of [[410,{},'устарела'],[502,{error:'delivery',appleStatus:403,reason:'BadJwtToken'},'Apple 403 · BadJwtToken'],[502,{error:'unreachable'},'связаться с Apple'],[504,{error:'timeout'},'не дождался'],[429,{},'Подожди минуту'],[503,{},'Ошибка сервера MUGEN']]){
+ for(const [status,detail,message] of [[410,{},'устарела'],[502,{error:'delivery',appleStatus:403,reason:'BadJwtToken'},'Apple 403 · BadJwtToken'],[502,{error:'unreachable'},'связаться с Apple'],[504,{error:'timeout'},'не дождался'],[429,{},'Подожди минуту'],[503,{},'MUGEN 503 · API'],[503,{error:'push_unavailable',stage:'IMPORT'},'MUGEN 503 · IMPORT'],[503,{error:'push_unavailable',stage:'LIMIT'},'MUGEN 503 · LIMIT'],[503,{error:'push_unavailable',stage:'private-value'},'MUGEN 503 · API']]){
   let attempts=0;
   ctx.fetch=async()=>{attempts++;return Response.json(detail,{status})};
   await sendTest();
