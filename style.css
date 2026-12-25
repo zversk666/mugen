@@ -225,3 +225,40 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 #sync-status[data-sync=ok]{color:#87e6bf}
 #sync-status[data-sync=busy]{color:#b8d5ff}
 #sync-status[data-sync=warn]{color:#ffca87}
+
+/* Account and compact settings on iPhone */
+.settings-fold{min-width:0;max-width:100%;border-top:1px solid #ffffff20}
+.settings-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:13px 0;cursor:pointer;font-size:16px;font-weight:600;list-style:none;overflow-wrap:anywhere}
+.settings-fold>summary::-webkit-details-marker{display:none}
+.settings-fold>summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 5px 4px 0}
+.settings-fold[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.settings-fold[open]>summary{color:var(--accent)}
+.settings-fold>.settings-group{border:0;padding:0 0 18px}
+.settings-fold>.settings-group>h2:first-child,.settings-fold>.settings-group>.art-settings>h2:first-child,.settings-fold>.settings-group>.backup-panel>h2:first-child{display:none}
+.settings-group.cloud-account{border-top:0;padding-top:0;gap:8px}
+.cloud-account [hidden]{display:none!important}
+.cloud-account>.home-form>.settings-fold{margin-bottom:-10px}
+.cloud-account>.home-button{font-size:14px;min-height:44px;background:transparent;color:var(--accent)}
+.cloud-account>small.home-muted{font-size:12px;text-align:center}
+.profile-card,.profile-photo{display:flex;align-items:center;gap:12px;min-width:0}
+.profile-card{border:1px solid color-mix(in srgb,var(--accent) 32%,transparent);border-radius:20px;padding:16px 12px;background:radial-gradient(ellipse at 4% 0%,color-mix(in srgb,var(--glow) 46%,transparent),transparent 80%),#08071842}
+.profile-face,.profile-choice img{width:60px;height:60px;flex:none;border-radius:50%;object-fit:cover;background:var(--base);border:2px solid var(--accent)}
+.profile-identity{display:grid;min-width:0;gap:4px;overflow-wrap:anywhere;text-align:left}
+.profile-identity strong{font-size:19px;line-height:1.2}
+.profile-identity .home-muted{font-size:14px}
+.profile-sync{font-size:13px;line-height:1.4;color:#c5bbd5}
+.profile-sync[data-sync=ok]{color:#87e6bf}
+.profile-sync[data-sync=warn]{color:#ffca87}
+.profile-sync[data-sync=busy]{color:#b8d5ff}
+.profile-edit,.profile-security{padding:4px 0 16px}
+.profile-edit input{font-size:16px;min-width:0;max-width:100%}
+.profile-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(74px,100%),1fr));gap:6px;min-width:0}
+.profile-choices .profile-choice{display:grid;justify-items:center;align-content:start;gap:5px;padding:8px 2px;color:inherit;font:inherit;font-size:12px;min-width:0;overflow-wrap:anywhere;border-radius:14px;border:1px solid #ffffff22;background:#0002}
+.profile-choice img{width:44px;height:44px;border:0}
+.profile-choices .profile-choice[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--glow) 28%,transparent)}
+.profile-photo .home-button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.profile-edit [role=status]:empty{display:none}
+.profile-security>.home-button:last-child{color:#ffb1b9}
+@media(max-width:360px){.profile-face{width:48px;height:48px}.profile-card{padding:12px 8px;gap:8px}}
+.settings-fold>.settings-group>.backup-panel{margin-top:0;padding-top:0;border:0}
+.profile-edit .home-field input{padding:12px;border:1px solid #ffffff30;border-radius:12px;color:inherit;background:#0002}
