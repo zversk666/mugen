@@ -97,6 +97,26 @@ async function until(test){
  for(let i=0;i<150;i++){if(test())return;await delay(15)}
  assert.fail('Timed out waiting for '+test);
 }
+// A first launch offline must preserve the draft mode through Back and a reload.
+{
+ const first=device(undefined,undefined,'','',undefined,true,false);
+ await first.click('Далее');await first.click('Пропустить');
+ const picker=()=>tree(first.screen).find(n=>n.attrs?.['aria-label']==='Режим оформления');
+ assert(!first.find('Автоматическая смена акцентов появится вместе с календарём.'));
+ const hints=new Set();
+ for(const mode of ['hybrid','fixed','dynamic']){
+  const input=picker();input.value=mode;input.onchange();
+  hints.add(tree(first.screen).find(n=>n.className==='theme-mode-help').textContent);
+ }
+ assert.equal(hints.size,3);
+ await first.click('Далее');await first.click('Назад');
+ assert.equal(picker().value,'dynamic');
+ await first.click('Далее');await first.click('Далее');await first.click('Начать');
+ assert.equal(first.local().themeMode,'dynamic');
+ const reload=device(undefined,first.store,'','',undefined,true,false);
+ assert.equal(reload.local().themeMode,'dynamic');
+ assert.equal(reload.ctx.document.documentElement.dataset.phaseAccent,'off');
+}
 const check='Проверить облачную копию',unlock='Разблокировать и включить синхронизацию';
 env.YANDEX_CLIENT_ID='testclient';
 for(const initial of [undefined,original]){
@@ -125,7 +145,7 @@ assert.equal(localProfile.find('Способы входа').parentNode.open,fals
 assert.equal(byLabel(localProfile,'Отвязать Яндекс ID').disabled,true);
 assert.equal(localProfile.find('Синхронизация и безопасность').parentNode.open,false);
 assert.equal(localProfile.find('Резервные копии').parentNode.open,false);
-assert(localProfile.find('MUGEN 1.0.0 · Cloudflare'));
+assert(localProfile.find('MUGEN 1.0.1 · Cloudflare'));
 assert.equal(localProfile.find('О приложении').parentNode.open,false);
 assert.equal(byClass(localProfile,'profile-face').src,'./assets/day-art/sukuna.webp');
 assert.equal(byClass(localProfile,'profile-sync').textContent,'Синхронизация выключена');

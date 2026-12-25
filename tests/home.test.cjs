@@ -359,6 +359,46 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  run('statsMonths=3;show(0)');
 }
 {
+ const saved=store,root=doc.documentElement;
+ const colors={},original=root.style.setProperty;
+ root.style.setProperty=(name,value)=>colors[name]=value;
+ const run=code=>vm.runInContext(code,ctx);
+ const pick=()=>tree(screen).find(n=>n.attrs?.['aria-label']==='Режим оформления');
+ store={onboardingComplete:true,theme:2,themeMode:'hybrid',lastStart:'2026-12-24',cycleLength:28,periodLength:5};
+ run('selected=2;apply();show(4)');
+ const accent=colors['--accent'],base=colors['--base'];
+ assert.equal(root.dataset.phaseAccent,'off');
+ const mode=pick();
+ mode.value='dynamic';mode.onchange();
+ assert.equal(colors['--accent'],'#f695a9');
+ assert.equal(root.dataset.phaseAccent,'on');
+ assert.equal(store.theme,2);
+ for(const [elapsed,phase] of [[0,'start'],[2,'period'],[6,'follicular'],[12,'ovulation'],[23,'luteal'],[30,'overdue']]){
+  store.lastStart=run('mugenDate(mugenOrdinal(mugenDay())-'+elapsed+')');
+  run('show(0)');
+  assert.equal(colors['--accent'],run('mugenPhaseInfo.'+phase+'[2]'));
+  assert.equal(root.dataset.shadows,'on');
+  assert.equal(colors['--base'],base);
+ }
+ store.lastStart='';run('show(0)');
+ assert.equal(colors['--accent'],accent);
+ assert.equal(root.dataset.phaseAccent,'off');
+ store.lastStart='2026-12-24';run('show(4)');
+ const control=pick(),write=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=()=>{throw Error('quota')};
+ control.value='fixed';control.onchange();
+ assert.equal(control.value,'dynamic');
+ assert.equal(colors['--accent'],'#f695a9');
+ ctx.localStorage.setItem=write;
+ for(const id of ['fixed','hybrid']){
+  control.value=id;control.onchange();
+  assert.equal(colors['--accent'],accent);
+  assert.equal(root.dataset.phaseAccent,'off');
+ }
+ root.style.setProperty=original;store=saved;
+ run('selected=storage.read().theme;apply();show(0)');
+}
+{
  const before=store;
  store={...before,theme:2,themeMode:'hybrid'};
  const render=()=>vm.runInContext('selected=storage.read().theme;show(4)',ctx);
@@ -373,7 +413,7 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  for(const title of ['История обновлений','Конфиденциальность','Благодарности']){
   assert(contents.some(n=>n.tagName==='summary'&&n.textContent===title));
  }
- assert(contents.some(n=>n.textContent==='Версия 1.0.0'));
+ assert(contents.some(n=>n.textContent==='Версия 1.0.1'));
  assert.equal(byClass('about-logo').src,'./icon.svg');
  assert.equal(byClass('about-dedication').textContent,'Создано с любовью для тебя.');
  assert(contents.some(n=>n.textContent==='Даже бесконечность имеет начало. ∞'));

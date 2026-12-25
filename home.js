@@ -1158,7 +1158,9 @@ function renderMugenHome(root){
   const starts=mugenStarts(data,today),forecast=mugenForecast(data,today,starts);
   const parameters={forecast,recordedEnd:mugenPeriodEnd(data,data.lastStart,today,starts)};
   const cycle=mugenCycle(data,today,parameters),phase=mugenPhaseInfo[cycle.phase];
-  root.classList.add('home-dashboard','today-dashboard');root.style.setProperty('--phase',data.themeMode==='fixed'?'var(--accent)':phase[2]);
+  if(data.themeMode==='dynamic')applyCycleAccent(data,cycle.phase);
+  root.classList.add('home-dashboard','today-dashboard');
+  root.style.setProperty('--phase',data.themeMode==='fixed'||data.themeMode==='dynamic'?'var(--accent)':phase[2]);
   const top=mugenNode('details','card today-cycle');
   const hero=mugenNode('summary','today-hero');
   mugenHomeArt(hero,data,today);
