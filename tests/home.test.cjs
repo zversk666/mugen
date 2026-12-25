@@ -293,6 +293,7 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
   tile(name).onclick();assert.equal(root.dataset.infinity,'off');
   assert.equal(root.dataset.shrine,name==='Зловещее святилище'?'on':'off');
   assert.equal(root.dataset.shadows,name==='Десять теней'?'on':'off');
+  assert.equal(root.dataset.resonance,name==='Резонанс'?'on':'off');
  }
  tile('Бесконечность').onclick();
  assert.equal(root.dataset.infinity,'on');
@@ -384,6 +385,23 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
  root.dataset.infinityPower='normal';ctx.window.matchMedia=()=>({matches:true});
  down();assert.equal(pending,null);ctx.window.matchMedia=()=>({matches:false});
  down();pending();assert.equal(garden.children[0].className,'shadow-garden');
+ store.theme=3;vm.runInContext('selected=3;apply()',ctx);
+ const rose=new Node('span');rose.addEventListener=ring.addEventListener;
+ ctx.testRing=rose;vm.runInContext('mugenCycleRing(testRing)',ctx);
+ let prevented=false;
+ down();handlers.pointerup();handlers.click({preventDefault(){prevented=true}});
+ assert.equal(prevented,false);
+ for(const field of ['motion','glow']){
+  store.appearance[field]='off';down();assert.equal(pending,null);delete store.appearance[field];
+ }
+ store.appearance.easter=false;down();assert.equal(pending,null);store.appearance.easter=true;
+ root.dataset.infinityPower='save';down();assert.equal(pending,null);
+ root.dataset.infinityPower='normal';ctx.window.matchMedia=()=>({matches:true});
+ down();assert.equal(pending,null);ctx.window.matchMedia=()=>({matches:false});
+ down();pending();handlers.click({preventDefault(){prevented=true}});
+ assert.equal(prevented,true);
+ assert.equal(rose.children[0].className,'nobara-resonance');
+ assert.match(rose.children[0].children[0].innerHTML,/res-hammer/);
  delete ctx.window;delete ctx.testRing;delete ctx.setTimeout;delete ctx.clearTimeout;
  store=before;
 }

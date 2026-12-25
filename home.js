@@ -422,13 +422,20 @@ function mugenCycleRing(ring){
  const root=document.documentElement;
  const shrine=root.dataset.shrine==='on';
  const shadows=root.dataset.shadows==='on';
+ const resonance=root.dataset.resonance==='on';
  let timer=null,origin=null,active=false;
- const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+ const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows||resonance)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
  const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
  function play(){
   cancel();
   if(active||!ring.isConnected||!allowed())return;
   active=true;
+  if(resonance){
+   const hammer=mugenHammerEffect();
+   ring.append(hammer);
+   setTimeout(()=>{hammer.remove();active=false},1050);
+   return;
+  }
   const effect=mugenNode('span',shadows?'shadow-garden':shrine?'shrine-domain':'hollow-purple');
   effect.setAttribute('aria-hidden','true');
   effect.dataset.level=storage.read()?.appearance?.motion||'normal';
@@ -443,7 +450,7 @@ function mugenCycleRing(ring){
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
  ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
  ring.addEventListener('click',e=>{if(active)e.preventDefault()});
- ring.title=shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
+ ring.title=resonance?'Удерживай для Резонанса':shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
  ring.mugenEffect=e=>{if(allowed()){e.preventDefault();play()}};
 }
 function mugenHomeFace(item){
@@ -1123,16 +1130,20 @@ function mugenArtKey(phase){return phase==='start'?'period':phase}
 function mugenArtDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open('mugen-local-art',1);req.onupgradeneeded=()=>req.result.createObjectStore('images');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function mugenArtAccess(key,mode,value){const db=await mugenArtDB();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('images',mode),store=tx.objectStore('images');const req=mode==='readonly'?store.get(key):value===null?store.delete(key):store.put(value,key);tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{db.close()}}
 async function mugenOptimizeArt(file){if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15000000)throw Error('Выбери JPEG, PNG или WebP до 15 МБ.');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88));if(!blob)throw Error('Не удалось обработать изображение.');return blob.type==='image/webp'?blob:file}finally{URL.revokeObjectURL(url)}}
+function mugenHammerEffect(){
+ const effect=mugenNode('span','nobara-resonance');effect.setAttribute('aria-hidden','true');effect.dataset.level=storage.read()?.appearance?.motion||'normal';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 160 140');
+ svg.innerHTML='<g class="res-nails">'+[48,80,112].map((x,i)=>'<g transform="translate('+x+' 77) rotate('+((i-1)*35)+')"><path d="M-3 -18 L3 -18 L2 12 L0 21 L-2 12 Z" fill="#c6bdcf" stroke="#f8cce1"/><rect x="-7" y="-20" width="14" height="4" rx="1" fill="#e1d4df"/></g>').join('')+'</g><g class="res-hammer"><rect x="-4" y="0" width="8" height="43" rx="2" fill="#98674e"/><rect x="-23" y="-10" width="46" height="20" rx="3" fill="#77717f" stroke="#c6b8c7"/></g><g class="res-wave" fill="none" stroke="#ff65a5">'+[20,36,53].map(r=>'<circle cx="80" cy="76" r="'+r+'" stroke-width="1.5"/>').join('')+Array.from({length:8},(_,j)=>'<path d="M80 54 L87 38 L81 33 L91 13" transform="rotate('+(j*45)+' 80 76)" stroke-width="2"/>').join('')+'</g>';
+ effect.append(svg);
+ return effect;
+}
 function mugenResonance(slot){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof slot.addEventListener!=='function')return;
  const allowed=()=>{const a=storage.read()?.appearance||{};return a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
  if(!allowed())return;
  slot.tabIndex=0;slot.setAttribute('role','button');slot.setAttribute('aria-label','Иллюстрация Нобары. Активировать Резонанс.');
  let active=false;
- function play(){if(active||!slot.isConnected||!allowed())return;active=true;const effect=mugenNode('span','nobara-resonance');effect.setAttribute('aria-hidden','true');effect.dataset.level=storage.read()?.appearance?.motion||'normal';
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 160 140');
- svg.innerHTML='<g class="res-nails">'+[48,80,112].map((x,i)=>'<g transform="translate('+x+' 77) rotate('+((i-1)*35)+')"><path d="M-3 -18 L3 -18 L2 12 L0 21 L-2 12 Z" fill="#c6bdcf" stroke="#f8cce1"/><rect x="-7" y="-20" width="14" height="4" rx="1" fill="#e1d4df"/></g>').join('')+'</g><g class="res-hammer"><rect x="-4" y="0" width="8" height="43" rx="2" fill="#98674e"/><rect x="-23" y="-10" width="46" height="20" rx="3" fill="#77717f" stroke="#c6b8c7"/></g><g class="res-wave" fill="none" stroke="#ff65a5">'+[20,36,53].map(r=>'<circle cx="80" cy="76" r="'+r+'" stroke-width="1.5"/>').join('')+Array.from({length:8},(_,j)=>'<path d="M80 54 L87 38 L81 33 L91 13" transform="rotate('+(j*45)+' 80 76)" stroke-width="2"/>').join('')+'</g>';
- effect.append(svg);slot.append(effect);setTimeout(()=>{effect.remove();active=false},1050)}
+ function play(){if(active||!slot.isConnected||!allowed())return;active=true;const effect=mugenHammerEffect();slot.append(effect);setTimeout(()=>{effect.remove();active=false},1050)}
  slot.addEventListener('click',play);slot.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();play()}});
 }
 function mugenDayArtwork(banner,phase,home=false,cache=null){
