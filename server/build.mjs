@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const root = fileURLToPath(new URL('../',import.meta.url));
 const out = join(root,'dist');
 const files = [
- 'index.html','app.js','sync.js','home.js','style.css','sw.js','manifest.webmanifest','icon.svg',
+ 'index.html','app.js','sync.js','home.js','pin.js','style.css','sw.js','manifest.webmanifest','icon.svg',
  ...['sukuna','gojo','nobara','itadori'].map(name=>'assets/calendar/'+name+'.webp'),
  ...['sukuna','gojo','nobara','megumi'].map(name=>'assets/day-art/'+name+'.webp')
 ];
@@ -20,7 +20,7 @@ if (!html.includes('<html lang="ru">')) throw new Error('Cloud build marker miss
 let cloud=html.replace('<html lang="ru">','<html lang="ru" data-mugen-cloud="true">');
 const worker=join(out,'sw.js');
 let sw=readFileSync(worker,'utf8');
-for(const asset of ['app.js','sync.js','home.js','style.css']){
+for(const asset of ['app.js','sync.js','home.js','pin.js','style.css']){
  const hash=createHash('sha256').update(readFileSync(join(out,asset))).digest('hex').slice(0,12);
  const versioned=asset+'?v='+hash;
  cloud=cloud.replace('"'+asset+'"','"'+versioned+'"');
