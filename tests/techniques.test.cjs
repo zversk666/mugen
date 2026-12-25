@@ -30,8 +30,8 @@ function boot(blocked=false){
  return {ctx,document,screen,panel,ring,timers,appearance};
 }
 const {ctx,document:doc,screen,panel,ring,timers,appearance}=boot();
-assert(panel().includes('Открыто 0 из 6'));
-assert.equal(panel().filter(s=>s==='?').length,6);
+assert(panel().includes('Открыто 0 из 7'));
+assert.equal(panel().filter(s=>s==='?').length,7);
 assert(!panel().includes('Пурпурный'));
 const down=r=>r.handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
 const gojo=ring('infinity');
@@ -43,7 +43,7 @@ const slot=new Element();ctx.mugenResonance(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
-assert(panel().includes('Открыто 1 из 6'));
+assert(panel().includes('Открыто 1 из 7'));
 const reload=boot();
 assert(reload.panel().includes('Пурпурный'));
 reload.ring('infinity').mugenEffect({preventDefault(){}});
@@ -53,10 +53,79 @@ for(const id of ['shrine','shadows','resonance','flash','love']){
 }
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
-assert(boot().panel().includes('Открыто 6 из 6'));
+assert(boot().panel().includes('Открыто 6 из 7'));
 assert.equal(ring('neutral').handlers.pointerdown,undefined);
 const temp=boot(true);
 temp.ring('love').mugenEffect({preventDefault(){}});
-assert(temp.panel().includes('Открыто 1 из 6'));
+assert(temp.panel().includes('Открыто 1 из 7'));
 assert(temp.panel().some(s=>s?.includes('до перезагрузки')));
 console.log('PASS: techniques, cancellation, energy saver, neutral theme, persistence, deduplication and fallback');
+
+// Simulate iPhone pointer capture, rendering, cancellation and reload.
+{
+ const app=boot(),context=app.ctx;
+ const hero=new Element(),orbit=app.ring('infinity'),next=new Element();
+ hero.getBoundingClientRect=()=>({left:10,top:100,width:340,height:265});
+ next.getBoundingClientRect=()=>({top:320});
+ orbit.contains=e=>e===orbit;next.contains=e=>e===next;
+ let now=0,frame=null,canvas=null,particleCount=0,center=null;
+ context.performance={now:()=>now};
+ context.requestAnimationFrame=fn=>{frame=fn;return 1};
+ context.cancelAnimationFrame=()=>{frame=null};
+ context.window.devicePixelRatio=3;
+ const draw={
+  scale(){},clearRect(){},save(){},restore(){},fillRect(){},beginPath(){},stroke(){},fill(){},
+  lineTo(x,y){assert(Number.isFinite(x)&&Number.isFinite(y))},
+  arc(x,y,r){assert(Number.isFinite(x+y+r)&&r>=0);particleCount++},
+  createRadialGradient(x,y){center=[x,y];return {addColorStop(){}}}
+ };
+ context.document.createElement=tag=>{
+  const node=new Element();
+  if(tag==='canvas'){
+   canvas=node;
+   node.getContext=()=>draw;
+   node.remove=()=>{node.isConnected=false};
+  }
+  return node;
+ };
+ context.mugenInfinityBarrier(hero,orbit,next);
+ const event=(type,x=280,y=200,target=hero)=>hero.handlers[type]({pointerId:1,isPrimary:true,button:0,target,clientX:x,clientY:y});
+ for(const target of [orbit,next]){
+  event('pointerdown',280,200,target);event('pointermove',240);event('pointerup');
+ }
+ event('pointerdown');event('pointermove',279,225);event('pointermove',235,225);event('pointerup');
+ event('pointerdown');event('pointermove',275);event('pointerup');
+ assert.equal(canvas,null);
+ let prevented=false;
+ const click=()=>hero.handlers.click({detail:1,preventDefault(){prevented=true}});
+ click();assert(!prevented);
+ event('pointerdown');event('pointermove',255);
+ assert.equal(canvas.width,680);
+ assert(particleCount>0);
+ assert.deepEqual(center,[245,100]);
+ event('pointermove',231,232);now+=20;frame(now);
+ assert.deepEqual(center,[221,132]);
+ event('pointerup');click();assert(prevented);
+ now+=200;frame(now);assert(canvas.isConnected);
+ now+=250;frame(now);assert(!canvas.isConnected);assert.equal(frame,null);
+ assert.equal(saved.size,7);
+ assert(boot().panel().includes('Открыто 7 из 7'));
+ assert(boot().panel().includes('Пурпурный'));
+ assert(boot().panel().includes('Бесконечность'));
+ event('pointerdown');event('pointermove',240);event('pointercancel');
+ now+=450;frame(now);assert.equal(frame,null);
+ assert.equal(app.screen.children.length,1);
+ context.document.documentElement.dataset.infinityPower='save';
+ event('pointerdown');event('pointermove',240);
+ assert.equal(frame,null);
+ context.document.documentElement.dataset.infinityPower='normal';
+ context.window.matchMedia=()=>({matches:true});
+ event('pointerdown');event('pointermove',240);
+ assert.equal(frame,null);
+ context.window.matchMedia=()=>({matches:false});
+ hero.handlers.keydown({key:'ArrowRight',shiftKey:true,preventDefault(){}});
+ assert(frame);app.timers.get(1250)();now+=500;frame(now);assert.equal(frame,null);
+ hero.isConnected=false;
+ event('pointerdown');event('pointermove',240);assert.equal(frame,null);
+}
+console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and existing discoveries');

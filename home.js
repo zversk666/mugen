@@ -417,9 +417,10 @@ function mugenObservationLabels(entry,catalog){
  }
  return group;
 }
-// Discovery is device-local. Only explicit ring gestures count, never diary events.
+// Discovery is device-local. Only explicit gestures count, never diary events.
 const mugenTechniques=[
  {id:'infinity',name:'Пурпурный',who:'Годзё',description:'Синий и красный сходятся в одну точку, и по кольцу расходится фиолетовая волна.'},
+ {id:'barrier',name:'Бесконечность',who:'Годзё',description:'Проведи пальцем вбок по иллюстрации на главной. Потоки света замедлятся у границы барьера и обогнут палец.'},
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
  {id:'resonance',name:'Резонанс',who:'Нобара',description:'Удар молотка по гвоздям вызывает волну проклятой энергии.'},
@@ -450,6 +451,7 @@ function mugenTechniquePanel(section){
  section.append(count,meter);
  if(found.length<mugenTechniques.length){
   section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
+  if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
   section.append(mugenNode('p','technique-paused','Пасхалки приостановлены. Проверь энергосбережение, свечение, анимации и переключатель «Пасхалки» в оформлении.'));
   section.append(mugenNode('p','technique-reduced','На устройстве включено уменьшение движения. Пасхалки приостановлены.'));
  }
@@ -528,6 +530,140 @@ function mugenCycleRing(ring){
  mugenHold(ring,play);
  ring.title='Удерживай, чтобы активировать технику';
  ring.mugenEffect=e=>{if(mugenEffectsAllowed()){e.preventDefault();play()}};
+}
+// Streamlines bend around a clear disc. Slow the flow near its edge.
+function mugenBarrierFrame(ctx,width,height,x,y,r,t,fade,low){
+ ctx.clearRect(0,0,width,height);
+ ctx.save();
+ ctx.globalAlpha=fade;
+ const glow=ctx.createRadialGradient(x,y,0,x,y,r*1.8);
+ glow.addColorStop(0,'#020917f5');
+ glow.addColorStop(.52,'#061531e8');
+ glow.addColorStop(.56,'#bcfaff');
+ glow.addColorStop(.61,'#008aff66');
+ glow.addColorStop(1,'#0647fe00');
+ ctx.fillStyle=glow;
+ ctx.fillRect(x-2*r,y-2*r,4*r,4*r);
+ ctx.globalCompositeOperation='lighter';
+ const spread=1-fade;
+ const path=(u,side,lane)=>{
+  const d=(u-x)/r,near=Math.exp(-d*d*.32);
+  const curve=near*(1.29*r+lane*2)+(1-near)*(4+lane*3+3*Math.sin(u*.035+t+lane));
+  return y+side*(curve+spread*(10+lane*5));
+ };
+ for(const side of [-1,1]){
+  for(let lane=0;lane<(low?2:5);lane++){
+   ctx.beginPath();
+   for(let u=0;u<=width+3;u+=3)ctx.lineTo(u,path(u,side,lane));
+   ctx.lineWidth=lane===0?3:.8;
+   ctx.strokeStyle=lane===0?'#007aff75':lane===1?'#73daffbc':'#598dff55';
+   ctx.stroke();
+  }
+  const count=low?42:112;
+  for(let i=0;i<count;i++){
+   const seed=i*73.37+side*7;
+   const lane=i%5;
+   const raw=((seed+t*(34+lane*7))%(width+80)+width+80)%(width+80)-40;
+   const d=(raw-x)/r;
+   const u=raw-.58*r*Math.tanh(d);
+   const v=path(u,side,lane)+Math.sin(seed*17+t*2)*(lane+spread*22);
+   const size=(.6+.4*Math.sin(seed+t*4))*(i%9===0?1.8:1);
+   ctx.fillStyle=i%13===0?'#b49aff':'#88dfff';
+   ctx.beginPath();ctx.arc(u,v,size,0,Math.PI*2);ctx.fill();
+   if(i%4===0){
+    ctx.fillStyle='#005eff55';
+    ctx.beginPath();ctx.arc(u,v,size*2.7,0,Math.PI*2);ctx.fill();
+   }
+  }
+ }
+ ctx.restore();
+}
+function mugenInfinityBarrier(hero,ring,next){
+ if(document.documentElement.dataset.infinity!=='on'||typeof requestAnimationFrame!=='function'||
+    !mugenEffectsAllowed())return;
+ const technique=mugenTechniques.find(item=>item.id==='barrier');
+ const low=document.documentElement.dataset.motion==='low';
+ hero.dataset.barrier='ready';
+ let start=null,scene=null,swiped=false;
+ function stop(){
+  if(!scene)return;
+  cancelAnimationFrame(scene.frame);
+  scene.layer.remove();
+  scene=null;
+ }
+ function position(e){
+  const {rect,r}=scene;
+  scene.x=Math.max(r,Math.min(rect.width-r,e.clientX-rect.left));
+  scene.y=Math.max(r,Math.min(scene.height-r-3,e.clientY-rect.top));
+ }
+ function paint(now){
+  const s=scene;
+  if(!s)return;
+  if(!hero.isConnected||document.hidden||document.documentElement.dataset.infinity!=='on'||
+     document.documentElement.dataset.infinityPower==='save'||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+   stop();return;
+  }
+  const fade=s.end===null?1:Math.max(0,1-(now-s.end)/420);
+  if(!fade){stop();return}
+  if(now-s.last>=(low?32:15)){
+   mugenBarrierFrame(s.ctx,s.rect.width,s.height,s.x,s.y,s.r,(now-s.began)/1000,fade,low);
+   s.last=now;
+  }
+  s.frame=requestAnimationFrame(paint);
+ }
+ function begin(e){
+  stop();
+  const layer=mugenNode('canvas','infinity-stream');
+  layer.setAttribute('aria-hidden','true');
+  const ctx=layer.getContext('2d');
+  if(!ctx)return;
+  const rect=hero.getBoundingClientRect();
+  const height=next.getBoundingClientRect().top-rect.top;
+  if(height<64||rect.width<64)return;
+  const ratio=Math.min(window.devicePixelRatio||1,2);
+  layer.width=Math.round(rect.width*ratio);layer.height=Math.round(height*ratio);
+  layer.style.height=height+'px';ctx.scale(ratio,ratio);
+  hero.append(layer);
+  const now=performance.now();
+  scene={layer,ctx,rect,height,r:Math.min(31,rect.width*.074),began:now,end:null,last:-Infinity};
+  position(e);paint(now);
+  if(scene)mugenDiscover(technique);
+ }
+ function release(){
+  start=null;
+  if(scene&&scene.end===null)scene.end=performance.now();
+ }
+ hero.addEventListener('pointerdown',e=>{
+  swiped=false;
+  if(!e.isPrimary){release();return}
+  start=null;
+  if(e.button!==0||ring.contains(e.target)||next.contains(e.target)||!mugenEffectsAllowed())return;
+  start={id:e.pointerId,x:e.clientX,y:e.clientY};
+ });
+ hero.addEventListener('pointermove',e=>{
+  if(!start||start.id!==e.pointerId)return;
+  if(!swiped){
+   const dx=Math.abs(e.clientX-start.x),dy=Math.abs(e.clientY-start.y);
+   if(dy>8&&dy>dx){start=null;return}
+   if(dx<12||dx<dy*1.25)return;
+   if(!mugenEffectsAllowed()){start=null;return}
+   swiped=true;
+   hero.setPointerCapture?.(e.pointerId);
+   begin(e);
+  }else if(scene)position(e);
+ });
+ for(const type of ['pointerup','pointercancel','lostpointercapture']){
+  hero.addEventListener(type,e=>{if(start?.id===e.pointerId)release()});
+ }
+ hero.addEventListener('click',e=>{if(swiped&&e.detail!==0)e.preventDefault();swiped=false});
+ hero.addEventListener('keydown',e=>{
+  if(e.key!=='ArrowRight'||!e.shiftKey||e.repeat||!mugenEffectsAllowed())return;
+  e.preventDefault();
+  const rect=hero.getBoundingClientRect();
+  begin({clientX:rect.left+rect.width*.62,clientY:next.getBoundingClientRect().top-35});
+  const current=scene;
+  setTimeout(()=>{if(scene===current)release()},1250);
+ });
 }
 function mugenHomeFace(item){
  const base=mugenDefaultMoods.find(m=>m.name===item.name);
@@ -661,7 +797,9 @@ function renderMugenHome(root){
   const n=cycle.remaining;
   const unit=n%100>=11&&n%100<=14?'дней':n%10===1?'день':n%10>=2&&n%10<=4?'дня':'дней';
   const nextText=n===null?'Параметры цикла':n<0?'Прогноз был на '+mugenPretty(cycle.next):n===0?'Ожидаются сегодня':'До месячных ≈ '+n+' '+unit;
-  hero.append(ring,mugenNode('span','today-next',nextText));
+  const nextLabel=mugenNode('span','today-next',nextText);
+  hero.append(ring,nextLabel);
+  mugenInfinityBarrier(hero,ring,nextLabel);
   const info=mugenNode('div','today-info');
   info.append(mugenNode('h2','home-phase',phase[0]),mugenNode('p','home-muted',phase[1]));
   const forecast=mugenForecast(data,today);
