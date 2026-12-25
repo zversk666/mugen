@@ -60,18 +60,22 @@ function sessionCookie(token, lifetime) {
 }
 export function clearSessionCookie() { return sessionCookie('', 0); }
 
-export async function createSession(db, accountId, {previousToken = null, now = nowSeconds()} = {}) {
+export async function createSession(db, accountId, {previousToken = null, identity = null, now = nowSeconds()} = {}) {
   const token = randomToken(), hash = await hashSessionToken(token);
   const expires = now + SESSION_TTL_SECONDS;
   const statements = [
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
-    db.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    identity ? db.prepare(`INSERT INTO sessions(token_hash,account_id,created_at,expires_at)
+      SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM identities WHERE account_id=? AND provider=? AND subject=?)`)
+      .bind(hash,accountId,now,expires,accountId,identity.provider,identity.subject)
+    : db.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .bind(hash, accountId, now, expires)
   ];
   if (typeof previousToken === 'string' && tokenPattern.test(previousToken)) {
-    statements.push(db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await hashSessionToken(previousToken)));
+    statements.push(db.prepare('DELETE FROM sessions WHERE token_hash = ? AND changes()=1').bind(await hashSessionToken(previousToken)));
   }
-  await db.batch(statements);
+  const [,insert]=await db.batch(statements);
+  if(insert.meta.changes!==1)throw Error('Identity changed');
   return { cookie: sessionCookie(token, SESSION_TTL_SECONDS), expiresAt: expires };
 }
 

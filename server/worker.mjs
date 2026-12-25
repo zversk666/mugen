@@ -1,9 +1,10 @@
+import {unlink} from './links.mjs';
 import telegram from './telegram.mjs';
 import vk from './vk.mjs';
 import {sync,syncAvailable} from './sync.mjs';
 import google from './google.mjs';
 import yandex from './yandex.mjs';
-import { lookupSession, revokeSession, clearSessionCookie, readSessionCookie } from './accounts.mjs';
+import { PROVIDERS, hashSessionToken, lookupSession, revokeSession, clearSessionCookie, readSessionCookie } from './accounts.mjs';
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), {status, headers: {
@@ -34,6 +35,24 @@ async function api(request, env, url) {
   if ((origin && origin !== url.origin) || (site && site !== 'same-origin' && site !== 'none')) {
     return json({error: 'origin_not_allowed'}, 403);
   }
+  const edit = /^\/api\/auth\/([a-z]+)\/(link|unlink)$/.exec(url.pathname);
+  if (edit && PROVIDERS.includes(edit[1]) && url.origin===env.MUGEN_ORIGIN && url.protocol==='https:') {
+    if(request.method!=='POST')return methodError('POST');
+    if(origin!==url.origin)return json({error:'origin_required'},403);
+    const [,name,action]=edit;
+    const account=await lookupSession(env.DB,request);
+    if(action==='link'){
+      const target=providers.find(p=>p.name===name);
+      const form=new URLSearchParams(await request.text());
+      if(!account || form.get('account')!==account.id || !target || account.providers.includes(name))
+        return new Response(null,{status:303,headers:{Location:'/#account-link-session','Cache-Control':'no-store'}});
+      return target.begin(env,await hashSessionToken(readSessionCookie(request)));
+    }
+    if(!account || request.headers.get('X-Mugen-Account')!==account.id)return json({error:'session'},403);
+    const hash=await hashSessionToken(readSessionCookie(request));
+    return await unlink(env.DB,hash,account.id,name,localMode.availableProviders)
+      ? json({ok:true}) : json({error:'keep_login'},409);
+  }
   if (adapter && url.pathname === adapter.start) {
     if (request.method !== 'POST') return methodError('POST');
     if (origin !== url.origin) return json({error:'origin_required'},403);
@@ -46,7 +65,7 @@ async function api(request, env, url) {
     await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
-    return json({ok: true, stage: '15.5', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
+    return json({ok: true, stage: '15.6', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
   }
   if (url.pathname === '/api/session') {
     if (request.method !== 'GET') return methodError('GET');

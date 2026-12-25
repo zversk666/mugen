@@ -100,10 +100,21 @@ for(const initial of [undefined,original]){
  assert.equal(failed.ctx.location.hash,'');
 }
 // Profile preferences stay scoped to the signed-in account on this browser.
+env.VK_CLIENT_ID='12345';
+const linkedView=device(original,undefined,'#account-linked');
 const localProfile=device(original);
 await delay(35);
 const byLabel=(d,label)=>tree(d.screen).find(n=>n.attrs?.['aria-label']===label);
 const byClass=(d,name)=>tree(d.screen).find(n=>n.className===name);
+delete env.VK_CLIENT_ID;
+assert.equal(linkedView.find('Способы входа').parentNode.open,true);
+assert(linkedView.find('Способ входа привязан. Теперь он открывает этот же аккаунт.'));
+const linkForm=byLabel(localProfile,'Привязать VK ID').parentNode;
+assert.equal(linkForm.action,'/api/auth/vk/link');
+assert.equal(linkForm.method,'post');
+assert.equal(linkForm.children[0].value,id);
+assert.equal(localProfile.find('Способы входа').parentNode.open,false);
+assert.equal(byLabel(localProfile,'Отвязать Яндекс ID').disabled,true);
 assert.equal(localProfile.find('Синхронизация и безопасность').parentNode.open,false);
 assert.equal(localProfile.find('Резервные копии').parentNode.open,false);
 assert.equal(byClass(localProfile,'profile-face').src,'./assets/day-art/sukuna.webp');
