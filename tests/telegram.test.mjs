@@ -5,6 +5,8 @@ import {DB,sqlite} from './db.mjs';
 import {resolveVerifiedIdentity} from '../server/accounts.mjs';
 
 sqlite.exec(readFileSync(new URL('../server/migrations/0002_sync.sql',import.meta.url),'utf8'));
+const config=JSON.parse(readFileSync(new URL("../wrangler.jsonc.example",import.meta.url),"utf8"));
+assert.equal(config.keep_vars,true,"Preserve dashboard runtime variables on deploy");
 const origin='https://mugen.test', issuer='https://oauth.telegram.org', client='12345678';
 const env={DB,MUGEN_ORIGIN:origin,TELEGRAM_CLIENT_ID:client};
 const start='/api/auth/telegram/start',callback='/api/auth/telegram/callback';
@@ -14,6 +16,9 @@ const accounts=()=>sqlite.prepare('SELECT count(*) AS n FROM accounts').get().n;
 assert.deepEqual((await session('')).availableProviders,[]);
 assert.equal((await api(start,{Origin:origin},'POST')).status,404);
 env.TELEGRAM_CLIENT_SECRET='fixture-secret';
+delete env.TELEGRAM_CLIENT_ID;
+assert.deepEqual((await session('')).availableProviders,[]);
+env.TELEGRAM_CLIENT_ID=client;
 assert.deepEqual((await session('')).availableProviders,['telegram']);
 assert.equal((await api(start,{Origin:'https://other.test'},'POST')).status,403);
 assert.equal((await api(start)).status,405);
