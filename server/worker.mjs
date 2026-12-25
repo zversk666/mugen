@@ -1,3 +1,4 @@
+import * as yandex from './yandex.mjs';
 import { lookupSession, revokeSession, clearSessionCookie, readSessionCookie } from './accounts.mjs';
 
 function json(data, status = 200, extra = {}) {
@@ -13,15 +14,25 @@ function json(data, status = 200, extra = {}) {
   }});
 }
 const methodError = allowed => json({error: 'method_not_allowed'}, 405, {Allow: allowed});
-const localMode = {authenticated: false, availableProviders: [], syncAvailable: false};
+
 
 async function api(request, env, url) {
-  // Requests from providers are not supported until the verified callback routes
-  // in PR 14.2. Browser JSON routes accept same-origin requests only.
+  const ready = yandex.enabled(env, url);
+  const localMode = {authenticated:false, availableProviders:ready ? ['yandex'] : [], syncAvailable:false};
+  // Only the callback may be a cross-site navigation. It validates state and PKCE.
+  if (ready && url.pathname === yandex.callback) {
+    if (request.method !== 'GET') return methodError('GET');
+    return yandex.finish(request, env, url.searchParams);
+  }
   const origin = request.headers.get('Origin');
   const site = request.headers.get('Sec-Fetch-Site');
   if ((origin && origin !== url.origin) || (site && site !== 'same-origin' && site !== 'none')) {
     return json({error: 'origin_not_allowed'}, 403);
+  }
+  if (ready && url.pathname === yandex.start) {
+    if (request.method !== 'POST') return methodError('POST');
+    if (origin !== url.origin) return json({error:'origin_required'},403);
+    return yandex.begin(env);
   }
   if (url.pathname === '/api/health') {
     if (request.method !== 'GET') return methodError('GET');
@@ -29,7 +40,7 @@ async function api(request, env, url) {
     await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
-    return json({ok: true, stage: '14.1', authentication: 'not_configured', syncAvailable: false});
+    return json({ok: true, stage: '14.2', authentication: ready ? 'configured' : 'not_configured', syncAvailable: false});
   }
   if (url.pathname === '/api/session') {
     if (request.method !== 'GET') return methodError('GET');
@@ -44,7 +55,6 @@ async function api(request, env, url) {
     await revokeSession(env.DB, request);
     return json(localMode,200,{'Set-Cookie':clearSessionCookie()});
   }
-  // No public route creates accounts, accepts identities or uploads diary data.
   return json({error: 'not_found'}, 404);
 }
 export default {
