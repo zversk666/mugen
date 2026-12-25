@@ -427,24 +427,119 @@ function mugenPurpleRing(ring){
  ring.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel()});
  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
  ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
- ring.tabIndex=0;ring.setAttribute('role','button');ring.setAttribute('aria-label','Кольцо цикла. Удерживай для Пурпурного.');
- ring.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat&&allowed()){e.preventDefault();play()}});
+ ring.addEventListener('click',e=>{if(active)e.preventDefault()});
+ ring.title='Удерживай для Пурпурного';
+ ring.mugenEffect=e=>{if(allowed()){e.preventDefault();play()}};
+}
+function mugenHomeFace(item){
+ const base=mugenDefaultMoods.find(m=>m.name===item.name);
+ if(!base||base.icon!==item.icon)return mugenMoodIcon(item);
+ const faces={
+  'Раздражение':'M8 13l4 2-4 2m16-4-4 2 4 2M12 23q4-6 8 0',
+  'Грустное':'M7 14q3 5 6 0m6 0q3 5 6 0M13 23q3-4 6 0M24 18q-4 5 0 5t0-5',
+  'Обычное':'M10 14v1m12-1v1m-8 6h4',
+  'Спокойное':'M7 14q3 4 6 0m6 0q3 4 6 0M13 20q3 3 6 0',
+  'Хорошее':'M7 15q3-6 6 0m6 0q3-6 6 0M11 19h10q-5 10-10 0Z'
+ };
+ const icon=mugenNode('span','today-face');
+ icon.setAttribute('aria-hidden','true');
+ icon.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="14"/><path d="'+faces[item.name]+'"/></svg>';
+ return icon;
+}
+function mugenQuickMood(data,today){
+ const panel=mugenNode('section','card today-moods');
+ const title=mugenButton('Как ты себя чувствуешь?',()=>{diaryEditing=mugenDay();show(2)},'today-link');
+ const choices=mugenNode('div','today-choices'),status=mugenNode('div','today-status');
+ status.setAttribute('role','status');
+ const selected=mugenEntries(data)[today]?.mood;
+ const visible=mugenMoodCatalog(data).filter(m=>!m.hidden);
+ if(!Array.isArray(data.moodCatalog))visible.reverse();
+ const buttons=[];
+ for(const item of visible){
+  const button=mugenButton('',()=>{
+   if(mugenDay()!==today){show(0);homeMessage('День сменился. Выбери настроение ещё раз.');return}
+   const fresh=storage.read()||{},entries=mugenEntries(fresh),old=entries[today]||{};
+   if(!fresh.onboardingComplete||!mugenMoodCatalog(fresh).some(m=>m.name===item.name&&!m.hidden)){
+    status.textContent='Данные изменились. Обнови страницу.';return;
+   }
+   if(old.mood!==item.name){
+    const updated={...old,mood:item.name,updatedAt:new Date().toISOString()};
+    if(!storage.write({...fresh,entries:{...entries,[today]:updated}})){
+     status.textContent='Не удалось сохранить настроение.';return;
+    }
+   }
+   for(const other of buttons)other.setAttribute('aria-pressed',String(other===button));
+   status.textContent='В дневнике · '+item.name;
+  },'today-mood');
+  button.setAttribute('aria-label',item.name);
+  button.setAttribute('aria-pressed',String(selected===item.name));
+  button.style.setProperty('--mood-color',item.color);
+  button.append(mugenHomeFace(item),mugenNode('span','today-name',item.name));
+  buttons.push(button);choices.append(button);
+ }
+ if(!visible.length)status.textContent='Открой дневник, чтобы добавить запись.';
+ else if(selected&&!visible.slice(0,5).some(m=>m.name===selected))status.textContent='В дневнике · '+selected;
+ panel.append(title,choices,status);
+ return panel;
+}
+function mugenUpcoming(data,today,cycle){
+ const panel=mugenNode('section','card today-forecast');
+ panel.append(mugenNode('h2','','Прогноз'));
+ const row=(name,text,icon)=>{
+  const line=mugenNode('div','today-row');
+  const mark=mugenNode('span','today-mark');mark.setAttribute('aria-hidden','true');
+  const path=icon==='flower'?'M12 8C4-1 1 11 8 12C-1 18 11 24 12 16C18 25 24 13 16 12C25 6 13 0 12 8ZM10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0':'M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z';
+  mark.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+  line.append(mark,mugenNode('span','',name),mugenNode('strong','',text));panel.append(line);
+ };
+ // Reuse the calendar's estimated window. Never infer a precise day.
+ if(['follicular','ovulation','period','start'].includes(cycle.phase)&&cycle.next){
+  const end=mugenOrdinal(cycle.next)-10,first=end-6;
+  if(end>=mugenOrdinal(today)&&mugenCycle(data,mugenDate(first)).phase==='ovulation')
+   row('Возможная овуляция',(mugenDate(first).slice(0,7)===mugenDate(end).slice(0,7)?Number(mugenDate(first).slice(-2)):mugenPretty(mugenDate(first)))+' – '+mugenPretty(mugenDate(end)),'flower');
+ }
+ row(cycle.remaining<0?'Прогноз был на':'Месячные',cycle.next?mugenPretty(cycle.next):'Недостаточно данных','drop');
+ panel.append(mugenNode('p','home-disclaimer','Даты приблизительные. Не используй прогноз для контрацепции.'));
+ return panel;
+}
+function mugenHomeArt(hero,data){
+ if(data.dayArtEnabled===false)return;
+ const key=['follicular','period','luteal','ovulation'][data.theme??0];
+ if(key){mugenDayArtwork(hero,key,true);return}
+ const symbol=mugenNode('span','today-symbol',data.theme===6?'愛':'∞');
+ symbol.setAttribute('aria-hidden','true');
+ if(data.theme===4)symbol.replaceChildren(calendarIcon('log','today-fist'));
+ hero.append(symbol);
 }
 function renderMugenHome(root){
-  const today=mugenDay(),data=storage.read()||{},cycle=mugenCycle(data,today),phase=mugenPhaseInfo[cycle.phase],entry=mugenEntries(data)[today]||{};
-  root.classList.add('home-dashboard');root.style.setProperty('--phase',data.themeMode==='fixed'?'var(--accent)':phase[2]);
-  const top=mugenNode('section','home-hero card');
-  const date=mugenNode('p','home-date',new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}));top.append(date);
-  const ring=mugenNode('div','home-orbit');ring.style.setProperty('--percentage',cycle.progress+'%');
-  const center=mugenNode('div','home-orbit-center');center.append(mugenNode('span','home-ring-label',cycle.phase==='overdue'?'Дней с начала': 'День цикла'),mugenNode('strong','home-day',cycle.day===null?'—':String(cycle.day)),mugenNode('span','home-ring-label',cycle.length!==null&&cycle.phase!=='overdue'?'из '+cycle.length+' · оценка':'от последней отметки'));ring.append(center);mugenPurpleRing(ring);top.append(ring,mugenNode('h2','home-phase',phase[0]),mugenNode('p','home-muted',phase[1]));
-  const next=mugenNode('div','home-next');next.append(mugenNode('span','home-label','Следующая менструация'));
-  const nextText=cycle.remaining===null?'Недостаточно данных':cycle.remaining<0?'Прогноз был на '+mugenPretty(cycle.next):cycle.remaining===0?'Ожидается сегодня':mugenPretty(cycle.next)+' · через '+cycle.remaining+' дн.';
-  next.append(mugenNode('strong','',nextText));const forecast=mugenForecast(data,today);if(forecast.range)next.append(mugenNode('p','home-muted','По истории: '+mugenPretty(forecast.range[0])+' — '+mugenPretty(forecast.range[1])));top.append(next);
-  const legend=mugenNode('p','home-disclaimer','Прогнозы приблизительны и не подходят для определения безопасных дней или контрацепции.');top.append(legend);
+  const today=mugenDay(),data=storage.read()||{},cycle=mugenCycle(data,today),phase=mugenPhaseInfo[cycle.phase];
+  root.classList.add('home-dashboard','today-dashboard');root.style.setProperty('--phase',data.themeMode==='fixed'?'var(--accent)':phase[2]);
+  const top=mugenNode('details','card today-cycle');
+  const hero=mugenNode('summary','today-hero');
+  mugenHomeArt(hero,data);
+  const ring=mugenNode('span','home-orbit');
+  ring.style.setProperty('--today-angle',cycle.progress/100+'turn');
+  if(!cycle.progress)ring.classList.add('today-unknown');
+  const center=mugenNode('span','home-orbit-center');
+  center.append(mugenNode('strong','home-day',cycle.day===null?'—':String(cycle.day)),mugenNode('span','home-ring-label',cycle.phase==='overdue'?'Дней с начала':'День цикла'));
+  ring.append(center);mugenPurpleRing(ring);
+  hero.addEventListener('keydown',e=>{
+   if(e.shiftKey&&e.key==='Enter'&&!e.repeat)ring.mugenEffect?.(e);
+  });
+  const n=cycle.remaining;
+  const unit=n%100>=11&&n%100<=14?'дней':n%10===1?'день':n%10>=2&&n%10<=4?'дня':'дней';
+  const nextText=n===null?'Параметры цикла':n<0?'Прогноз был на '+mugenPretty(cycle.next):n===0?'Ожидаются сегодня':'До месячных ≈ '+n+' '+unit;
+  hero.append(ring,mugenNode('span','today-next',nextText));
+  const info=mugenNode('div','today-info');
+  info.append(mugenNode('h2','home-phase',phase[0]),mugenNode('p','home-muted',phase[1]));
+  const forecast=mugenForecast(data,today);
+  if(cycle.length)info.append(mugenNode('p','home-muted','Длительность цикла · '+cycle.length+' дн.'));
+  if(forecast.range)info.append(mugenNode('p','home-muted','По истории · '+mugenPretty(forecast.range[0])+' — '+mugenPretty(forecast.range[1])));
+  top.append(hero,info);
   root.append(top);
-  const actions=mugenNode('section','card home-actions');actions.append(mugenNode('h2','','Мой цикл'));
   const actionGrid=mugenNode('div','home-action-grid');
-  const start=mugenButton(data.lastStart===today?'Начало отмечено':'Отметить начало сегодня',()=>{
+  const start=mugenButton(data.lastStart===today?'Начало отмечено':'Отметить начало месячных',()=>{
+    if(mugenDay()!==today){show(0);return}
     if(!confirm('Отметить сегодняшний день как первый день менструации?'))return;
     const fresh=storage.read()||{},all=mugenEntries(fresh);
     const oldStarts=Array.isArray(fresh.periodStarts)?fresh.periodStarts.filter(x=>mugenOrdinal(x)!==null):[];
@@ -460,8 +555,15 @@ function renderMugenHome(root){
   const saveConfig=mugenNode('button','home-button primary','Сохранить параметры');saveConfig.type='submit';settings.append(saveConfig);
   const configStatus=mugenNode('p','home-status');configStatus.setAttribute('role','status');settings.append(configStatus);
   settings.onsubmit=e=>{e.preventDefault();if(!settings.reportValidity())return;const start=fields.lastStart.value,n=fields.cycleLength.value===''?null:Number(fields.cycleLength.value),p=fields.periodLength.value===''?null:Number(fields.periodLength.value);if(p!==null&&n!==null&&p>n){configStatus.textContent='Длительность менструации не должна превышать длительность цикла.';return}const fresh=storage.read()||{};if(!storage.write({...fresh,lastStart:start,cycleLength:n,periodLength:p})){configStatus.textContent='Не удалось сохранить параметры.';return}show(0);homeMessage('Параметры сохранены.')};
-  setup.append(settings);actionGrid.append(start,setup,mugenEndControl(data,today));actions.append(actionGrid);root.append(actions,mugenForecastPanel(data,today),mugenCycleHistory(data,today));
-  const shortcut=mugenNode('section','card home-log');shortcut.append(mugenNode('h2','','Запись за сегодня'),mugenNode('p','home-muted',entry.updatedAt?'Запись сохранена.':'Отметить самочувствие'),mugenButton(entry.updatedAt?'Открыть запись':'Добавить запись',()=>show(2)));root.append(shortcut);
+  if(n===null)setup.open=true;
+  setup.append(settings);
+  actionGrid.append(setup,mugenEndControl(data,today));
+  info.append(actionGrid);
+  start.classList.add('today-start');
+  root.append(start,mugenQuickMood(data,today),mugenUpcoming(data,today,cycle));
+  const more=mugenNode('details','today-more');
+  more.append(mugenNode('summary','home-button','Расчёт и история циклов'),mugenForecastPanel(data,today),mugenCycleHistory(data,today));
+  root.append(more);
 }
 function mugenBlackFlash(data){
  const a=data?.appearance||{};if(a.easter===false||a.motion==='off'||typeof window==='undefined'||typeof document==='undefined'||typeof window.matchMedia!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -648,7 +750,7 @@ function mugenResonance(slot){
  effect.append(svg);slot.append(effect);setTimeout(()=>{effect.remove();active=false},1050)}
  slot.addEventListener('click',play);slot.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();play()}});
 }
-function mugenDayArtwork(banner,phase){
+function mugenDayArtwork(banner,phase,home=false){
  const key=mugenArtKey(phase),file=mugenArtFiles[key];
  if(!file||storage.read()?.dayArtEnabled===false)return;
  const slot=mugenNode('div','day-art-slot');banner.prepend(slot);
@@ -659,10 +761,10 @@ function mugenDayArtwork(banner,phase){
   let url=null;
   if(typeof Blob!=='undefined'&&blob instanceof Blob){try{url=URL.createObjectURL(blob)}catch{}}
   const release=()=>{if(url){URL.revokeObjectURL(url);url=null}};
-  img.onload=()=>{release();if(slot.isConnected){slot.append(img);banner.classList.add('has-day-art');if(key==='ovulation')mugenResonance(slot)}};
+  img.onload=()=>{release();if(slot.isConnected){slot.append(img);banner.classList.add('has-day-art');if(!home&&key==='ovulation')mugenResonance(slot)}};
   img.onerror=()=>{const wasLocal=!!url;release();if(wasLocal&&slot.isConnected)img.src=fallback};
   img.src=url||fallback;
  };
  mugenArtAccess(key,'readonly').then(render,()=>render(null));
 }
-function mugenArtSettings(root){const panel=mugenNode('section','art-settings');panel.append(mugenNode('h2','','Иллюстрации карточек дня'),mugenNode('p','home-muted','Стандартные иллюстрации доступны офлайн. Свои изображения хранятся только на этом устройстве, не входят в резервную копию и могут исчезнуть при очистке данных сайта.'));const toggle=mugenNode('label','art-toggle','Показывать иллюстрации');const check=mugenNode('input');check.type='checkbox';check.checked=storage.read()?.dayArtEnabled!==false;const status=mugenNode('p','home-muted');status.setAttribute('role','status');check.onchange=()=>{if(!storage.write({...storage.read(),dayArtEnabled:check.checked})){check.checked=!check.checked;status.textContent='Не удалось сохранить настройку.'}};toggle.append(check);panel.append(toggle);for(const [key,name] of Object.entries(mugenArtNames)){const row=mugenNode('div','art-setting-row'),label=mugenNode('label','',name),input=mugenNode('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);const state=mugenNode('p','home-muted','Проверка…');const remove=mugenButton('Вернуть стандартную',async()=>{try{await mugenArtAccess(key,'readwrite',null);state.textContent='Стандартная иллюстрация';remove.disabled=true}catch{state.textContent='Не удалось удалить.'}});remove.disabled=true;input.disabled=true;mugenArtAccess(key,'readonly').then(b=>{state.textContent=b?'Своя иллюстрация':'Стандартная иллюстрация';remove.disabled=!b}).catch(()=>state.textContent='Стандартная иллюстрация · локальное хранилище недоступно').finally(()=>{input.disabled=false});input.onchange=async()=>{const file=input.files[0];if(!file)return;input.disabled=true;remove.disabled=true;try{const blob=await mugenOptimizeArt(file);await mugenArtAccess(key,'readwrite',blob);state.textContent='Своя иллюстрация · '+Math.ceil(blob.size/1024)+' КБ';remove.disabled=false}catch(e){state.textContent=e.message||'Не удалось сохранить.';try{remove.disabled=!(await mugenArtAccess(key,'readonly'))}catch{}}finally{input.disabled=false;input.value=''}};row.append(label,state,remove);panel.append(row)}panel.append(status);root.append(panel)}
+function mugenArtSettings(root){const panel=mugenNode('section','art-settings');panel.append(mugenNode('h2','','Иллюстрации карточек дня'),mugenNode('p','home-muted','Иллюстрации используются в карточках дня и на главной. Стандартные доступны офлайн. Свои изображения хранятся только на этом устройстве, не входят в резервную копию и могут исчезнуть при очистке данных сайта.'));const toggle=mugenNode('label','art-toggle','Показывать иллюстрации');const check=mugenNode('input');check.type='checkbox';check.checked=storage.read()?.dayArtEnabled!==false;const status=mugenNode('p','home-muted');status.setAttribute('role','status');check.onchange=()=>{if(!storage.write({...storage.read(),dayArtEnabled:check.checked})){check.checked=!check.checked;status.textContent='Не удалось сохранить настройку.'}};toggle.append(check);panel.append(toggle);for(const [key,name] of Object.entries(mugenArtNames)){const row=mugenNode('div','art-setting-row'),label=mugenNode('label','',name),input=mugenNode('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);const state=mugenNode('p','home-muted','Проверка…');const remove=mugenButton('Вернуть стандартную',async()=>{try{await mugenArtAccess(key,'readwrite',null);state.textContent='Стандартная иллюстрация';remove.disabled=true}catch{state.textContent='Не удалось удалить.'}});remove.disabled=true;input.disabled=true;mugenArtAccess(key,'readonly').then(b=>{state.textContent=b?'Своя иллюстрация':'Стандартная иллюстрация';remove.disabled=!b}).catch(()=>state.textContent='Стандартная иллюстрация · локальное хранилище недоступно').finally(()=>{input.disabled=false});input.onchange=async()=>{const file=input.files[0];if(!file)return;input.disabled=true;remove.disabled=true;try{const blob=await mugenOptimizeArt(file);await mugenArtAccess(key,'readwrite',blob);state.textContent='Своя иллюстрация · '+Math.ceil(blob.size/1024)+' КБ';remove.disabled=false}catch(e){state.textContent=e.message||'Не удалось сохранить.';try{remove.disabled=!(await mugenArtAccess(key,'readonly'))}catch{}}finally{input.disabled=false;input.value=''}};row.append(label,state,remove);panel.append(row)}panel.append(status);root.append(panel)}
