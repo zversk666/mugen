@@ -1220,3 +1220,30 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 .calendar-hero .calendar-open{background:linear-gradient(120deg,white,var(--rim));box-shadow:0 0 var(--light) var(--halo);max-width:100%}
 .calendar-hero img[src$="/megumi.webp"]{object-fit:contain;object-position:right center}
 .calendar-hero img[src$="/nobara.webp"]{object-position:85% center}
+
+/* MUGEN 18.1 · Запись выбранного дня */
+.calendar-entry{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;
+ border-top:1px solid color-mix(in srgb,var(--rim) 28%,transparent);
+ background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent);
+ overflow-wrap:anywhere;font-size:15px;line-height:1.4
+}
+.calendar-entry :is(dl,dd,ul,p){margin:0}
+.calendar-metrics{display:flex;flex-wrap:wrap;gap:12px}
+.calendar-metrics>div{flex:1 1 5.3rem;min-width:0}
+.calendar-metrics dt{font-size:13px;color:var(--rim);margin-bottom:4px}
+.calendar-metrics dd{display:flex;align-items:center;min-height:26px;font-weight:600}
+.calendar-symptoms{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.calendar-symptoms li{
+ max-width:100%;padding:5px 10px;font-size:14px;border-radius:14px;
+ background:color-mix(in srgb,var(--accent) 13%,transparent)
+}
+.calendar-entry .diary-note{font-size:15px;color:inherit;line-height:1.5}
+.calendar-tags,.calendar-note summary{color:var(--rim)}
+.calendar-note summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}
+.calendar-hero .calendar-open{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+@media(max-width:360px){
+ .calendar-entry{padding:12px}
+ .calendar-metrics{gap:8px}
+ .calendar-metrics>div{flex-basis:7rem}
+}

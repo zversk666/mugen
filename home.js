@@ -707,6 +707,40 @@ function calendarMotion(){
  return motion!=='off'&&infinityPower!=='save'&&typeof window!=='undefined'&&
   !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
+function calendarEntryPreview(entry,data){
+ const preview=mugenNode('div','calendar-entry');
+ preview.setAttribute('aria-live','off');
+ const metrics=mugenNode('dl','calendar-metrics');
+ function metric(name,value){
+  const pair=mugenNode('div'),detail=mugenNode('dd');
+  if(typeof value==='string')detail.textContent=value;
+  else detail.append(value);
+  pair.append(mugenNode('dt','',name),detail);
+  metrics.append(pair);
+ }
+ if(entry.mood)metric('Настроение',mugenMoodLabel(mugenMoodInfo(entry.mood,mugenMoodCatalog(data))));
+ if(entry.flow)metric('Выделения',entry.flow);
+ if(Number.isInteger(entry.pain))metric('Боль',entry.pain+'/10');
+ if(metrics.children.length)preview.append(metrics);
+ if(entry.symptoms?.length){
+  const symptoms=mugenNode('ul','calendar-symptoms');
+  symptoms.setAttribute('aria-label','Симптомы');
+  for(const name of entry.symptoms)symptoms.append(mugenNode('li','',name));
+  preview.append(symptoms);
+ }
+ if(mugenObservationMap(entry).size)preview.append(mugenObservationLabels(entry,mugenCategoryCatalog(data)));
+ if(entry.tags?.length)preview.append(mugenNode('p','calendar-tags',entry.tags.map(tag=>'#'+tag).join(' ')));
+ if(entry.note){
+  const note=mugenNode('p','diary-note',entry.note);
+  if(entry.note.length>100||entry.note.includes('\n')){
+   const fold=mugenNode('details','calendar-note');
+   fold.append(mugenNode('summary','','Заметка'),note);
+   preview.append(fold);
+  }else preview.append(note);
+ }
+ if(!preview.children.length)preview.append(mugenNode('span','home-muted','Запись без подробностей'));
+ return preview;
+}
 function renderMugenCalendar(root){
  const today=mugenDay(),data=storage.read()||{},info=mugenDayInfo(data,today);
  root.className='home-dashboard today-dashboard calendar-dashboard';
@@ -771,9 +805,15 @@ function renderMugenCalendar(root){
   phase.setAttribute('aria-label',label);
   hero.append(phase);
   if(key>today)hero.append(mugenNode('span','','Будущая дата · только прогноз'));
-  else hero.append(mugenButton('Открыть дневник',()=>{calendarSelected=key;show(1)},'calendar-open'));
+  else hero.append(mugenButton(v.logged?'Изменить запись':'Добавить запись',()=>{
+   calendarSelected=key;
+   show(1);
+  },'calendar-open'));
   summary.replaceChildren(hero);
-  if(changed&&hero.animate&&calendarMotion())hero.animate([{opacity:.6},{opacity:1}],{duration:160});
+  if(key<=today&&v.logged)summary.append(calendarEntryPreview(mugenEntries(data)[key],data));
+  if(changed&&summary.animate&&calendarMotion()){
+   summary.animate([{opacity:.6,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
+  }
   mugenDayArtwork(hero,v.phase,true);
  }
  for(let i=1;i<=days;i++){
