@@ -43,6 +43,16 @@ async function checkToday(theme,today,expected,extra={}){
  await checkToday(0,'2026-12-22','megumi');
  assert.equal(bound,1);
  context.mugenSixEyes=original;
+ const megumi=context.mugenMegumiDomain;
+ let gestures=0;
+ context.mugenMegumiDomain=()=>{gestures++};
+ records.set('luteal',new Blob(['custom']));
+ await checkToday(0,'2026-12-22','blob:local-art');
+ assert.equal(gestures,0);
+ records.delete('luteal');
+ await checkToday(0,'2026-12-22','megumi');
+ assert.equal(gestures,1);
+ context.mugenMegumiDomain=megumi;
  records.set('ovulation',new Blob(['custom']));
  await checkToday(3,'2026-12-15','blob:local-art');
  await check('ovulation','blob:local-art');
