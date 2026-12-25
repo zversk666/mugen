@@ -61,7 +61,7 @@ assert.equal(await lookupSession(DB,request('/api/session',{Cookie:SESSION_COOKI
 assert.equal((await lookupSession(DB,request('/api/session',{Cookie:cookie}))).id,first);
 
 const health=await api('/api/health');
-assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'14.1',authentication:'not_configured',syncAvailable:false});
+assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'14.2',authentication:'not_configured',syncAvailable:false});
 assert.match(health.headers.get('Cache-Control'),/no-store/);
 assert.equal(health.headers.get('Access-Control-Allow-Origin'),null);
 const guest=await api('/api/session');
@@ -112,5 +112,83 @@ assert(!readFileSync(new URL('../index.html',import.meta.url),'utf8').includes('
 const buildConfig=JSON.parse(readFileSync(new URL('../wrangler.jsonc.example',import.meta.url),'utf8'));
 assert.deepEqual(buildConfig.assets.run_worker_first,['/api','/api/*']);assert.equal(buildConfig.d1_databases[0].binding,'DB');
 assert(!existsSync(new URL('../dist/server/',import.meta.url)));
-console.log('PASS: SQLite account uniqueness, provider isolation, hashed expiring sessions, rotation, logout, origin checks, no public registration or sync, no-store API, failure sanitization and static asset allowlist.');
+console.log('PASS: SQLite account uniqueness, provider isolation, hashed expiring sessions, rotation, logout, origin checks, no password registration or sync, no-store API, failure sanitization and static asset allowlist.');
+
+const start='/api/auth/yandex/start', callback='/api/auth/yandex/callback';
+assert.equal((await api(start,{Origin:base},'POST')).status,404);
+Object.assign(env,{MUGEN_ORIGIN:base,YANDEX_CLIENT_ID:'testclient'});
+assert.deepEqual((await (await api('/api/session')).json()).availableProviders,['yandex']);
+assert.equal((await api(start)).status,405);
+assert.equal((await api(start,{},'POST')).status,403);
+assert.equal((await api(start,{Origin:'https://other.example'},'POST')).status,403);
+assert.equal((await worker.fetch(new Request('https://preview.example/api/session'),env)).status,200);
+assert.deepEqual((await (await worker.fetch(new Request('https://preview.example/api/session'),env)).json()).availableProviders,[]);
+const initial=rowCount('accounts');
+let calls=0, client='wrong', challenge;
+const realFetch=globalThis.fetch;
+globalThis.fetch=async (url,options)=>{
+ calls++;
+ assert.equal(options.redirect,'error');
+ if(url==='https://oauth.yandex.ru/token'){
+  assert.equal(options.method,'POST');
+  assert.equal(options.body.get('client_id'),'testclient');
+  assert.equal(options.body.get('code'),'testcode');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(options.body.get('code_verifier')));
+  assert.equal(Buffer.from(digest).toString('base64url'),challenge);
+  return Response.json({access_token:'testtoken'});
+ }
+ assert.equal(url,'https://login.yandex.ru/info?format=json');
+ assert.equal(options.headers.Authorization,'OAuth testtoken');
+ return Response.json({client_id:client,id:'1234567890',login:'private-field'});
+};
+async function initiate(){
+ const response=await api(start,{Origin:base},'POST');
+ assert.equal(response.status,303);
+ const url=new URL(response.headers.get('Location'));
+ assert.equal(url.origin+url.pathname,'https://oauth.yandex.ru/authorize');
+ const q=url.searchParams;
+ assert.equal(q.get('scope'),'login:info');
+ assert.equal(q.get('redirect_uri'),base+callback);
+ assert.equal(q.get('code_challenge_method'),'S256');
+ challenge=q.get('code_challenge');
+ const flow=response.headers.get('Set-Cookie');
+ assert.match(flow,/Max-Age=600; HttpOnly; Secure; SameSite=Lax/);
+ return (query,previous='')=>api(callback+'?state='+q.get('state')+'&'+query,
+  {Cookie:flow.split(';')[0]+previous,'Sec-Fetch-Site':'cross-site'});
+}
+try{
+ const query='code=testcode';
+ const failure=async response=>{
+  assert.equal(response.headers.get('Location'),'/#account-error');
+  assert.match(response.headers.get('Set-Cookie'),/Max-Age=0/);
+ };
+ await failure(await api(callback+'?state=fake&'+query));
+ await failure(await (await initiate())(query+'&state=bad'));
+ await failure(await (await initiate())(query+'&code=bad'));
+ assert.equal((await (await initiate())('error=access_denied')).headers.get('Location'),'/#account-cancel');
+ assert.equal(calls,0);
+ await failure(await (await initiate())(query));
+ assert.equal(rowCount('accounts'),initial);
+ client='testclient';
+ async function login(previous=''){
+  const res=await (await initiate())(query,previous);
+  assert.equal(res.headers.get('Location'),'/#account');
+  assert.match(res.headers.get('Cache-Control'),/no-store/);
+  const cookies=res.headers.getSetCookie();
+  assert.equal(cookies.length,2);
+  assert.match(cookies[0],/Max-Age=0/);
+  assert(!JSON.stringify([...res.headers]).includes('testtoken'));
+  return cookies[1].split(';')[0];
+ }
+ const a=await login(), b=await login('; '+a);
+ assert.notEqual(a,b);
+ assert.equal(rowCount('accounts'),initial+1);
+ assert.equal(await lookupSession(DB,request('/',{Cookie:a})),null);
+ const info=await (await api('/api/session',{Cookie:b})).json();
+ assert.deepEqual(info.account.providers,['yandex']);
+ assert(!/private-field|1234567890|testtoken/.test(JSON.stringify(info)));
+ await api('/api/logout',{Cookie:b,Origin:base},'POST');
+ assert.equal(await lookupSession(DB,request('/',{Cookie:b})),null);
+ console.log('PASS: Yandex OAuth mock, PKCE, origin, state, cancellation, client mismatch, session rotation and logout.');
+}finally{globalThis.fetch=realFetch}
 sqlite.close();
