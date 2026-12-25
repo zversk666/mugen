@@ -51,13 +51,20 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
 
 (async()=>{const snapshot=JSON.stringify(store);let p=await vm.runInContext(`(async()=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey('test_password_only',salt);const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(storage.read())));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted))})()`,ctx);assert.equal(p,snapshot);vm.runInContext('show(4)',ctx);assert(!tree(screen).some(n=>n.className==='settings-group cloud-account'));let calls=[];ctx.fetch=async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({authenticated:false,availableProviders:[]})}};doc.documentElement.dataset.mugenCloud='true';vm.runInContext('show(4)',ctx);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/session');assert.equal(calls[0][1].body,undefined);assert.equal(calls[0][1].cache,'no-store');assert(tree(screen).some(n=>n.textContent==='Сервер доступен. Продолжаем в локальном режиме.'));assert.equal(JSON.stringify(store),snapshot);
 const click=async label=>{tree(screen).find(n=>n.textContent===label).onclick();await new Promise(r=>setImmediate(r))};
-let signed=false;
+ctx.location={hostname:'zversk666.github.io'};
+delete doc.documentElement.dataset.mugenCloud;
+vm.runInContext('show(4)',ctx);
+assert(tree(screen).some(n=>n.href==='https://mugen.danilzverev2003-b42.workers.dev/'));
+doc.documentElement.dataset.mugenCloud='true';
+let signed=false,ready=false;
 ctx.fetch=async(url,options)=>{
  assert.equal(options.body,undefined);
  if(url==='/api/logout'){assert.equal(options.method,'POST');signed=false}
- return {ok:true,json:async()=>({authenticated:signed,account:signed?{providers:['google']}:undefined,availableProviders:['yandex','google']})}
+ return {ok:true,json:async()=>({authenticated:signed,syncAvailable:ready,account:signed?{id:'sample',providers:['google']}:undefined,availableProviders:['yandex','google']})}
 };
-await click('Проверить подключение');
+vm.runInContext('show(4)',ctx);
+await new Promise(r=>setImmediate(r));
+assert(tree(screen).some(n=>n.textContent.includes('Войди на этом устройстве')));
 assert(tree(screen).some(n=>n.action==='/api/auth/yandex/start'&&n.method==='post'));
 assert(tree(screen).some(n=>n.action==='/api/auth/google/start'&&n.method==='post'));
 assert(tree(screen).some(n=>n.textContent==='Войти с Google'));
@@ -65,6 +72,10 @@ signed=true;
 await click('Проверить подключение');
 assert(tree(screen).some(n=>n.textContent.startsWith('Вход выполнен через Google.')));
 assert(!tree(screen).some(n=>n.action==='/api/auth/google/start'));
+assert(tree(screen).some(n=>n.textContent.includes('Синхронизация недоступна')));
+ready=true;
+await click('Проверить подключение');
+assert(tree(screen).some(n=>n.textContent==='Обновить приложение'));
 await click('Выйти из аккаунта');
 assert(!signed);
 assert(tree(screen).some(n=>n.textContent==='Войти с Яндекс ID'));
