@@ -25,7 +25,7 @@ export function oauth(config) {
       Location: location, 'Cache-Control':'private, no-store', 'Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"
     });
-    headers.append('Set-Cookie', cookie(value));
+    if(value!==null)headers.append('Set-Cookie', cookie(value));
     if (session) headers.append('Set-Cookie', session);
     return new Response(null, {status:303, headers});
   }
@@ -43,17 +43,20 @@ export function oauth(config) {
   }
 
   async function finish(request, env, params) {
-    const failed = () => redirect('/#account-error');
+    // Return only fixed, non-sensitive reasons. A stale callback must not
+    // erase the cookie belonging to a newer sign-in in another tab.
+    let stage='token';
+    const failed = (reason=stage, clear=true) => redirect('/#account-'+reason,clear?'':null);
     const cookies = (request.headers.get('Cookie') || '').split(';')
       .map(c => c.trim()).filter(c => c.startsWith(flow + '='));
-    if (cookies.length !== 1) return failed();
+    if (cookies.length !== 1) return failed('cookie',false);
     const value = cookies[0].slice(flow.length + 1);
-    if (!/^[\w-]{43}\.[\w-]{43}$/.test(value)) return failed();
+    if (!/^[\w-]{43}\.[\w-]{43}$/.test(value)) return failed('cookie');
     const [state, verifier] = value.split('.');
-    if (params.getAll('state').length !== 1 || params.get('state') !== state) return failed();
-    if (params.has('error')) return params.get('error') === 'access_denied' ? redirect('/#account-cancel') : failed();
+    if (params.getAll('state').length !== 1 || params.get('state') !== state) return failed('state',false);
+    if (params.has('error')) return params.get('error') === 'access_denied' ? redirect('/#account-cancel') : failed('provider');
     const code = params.get('code');
-    if (params.getAll('code').length !== 1 || !code || code.length > 1024) return failed();
+    if (params.getAll('code').length !== 1 || !code || code.length > 1024) return failed('code');
 
     try {
       const token = await provider(config.token, {
@@ -62,12 +65,15 @@ export function oauth(config) {
           code, code_verifier:verifier, ...config.exchange(env, env.MUGEN_ORIGIN + callback)})
       });
       if (typeof token.access_token !== 'string' || !token.access_token) return failed();
+      stage='profile';
       const profile = await provider(config.userInfo, {
         headers:{Authorization:config.scheme + ' ' + token.access_token}
       });
       const subject = config.subject(profile, env);
-      if (!subject) return failed();
+      if (!subject) return failed('identity');
+      stage='database';
       const id = await resolveVerifiedIdentity(env.DB, config.name, subject);
+      stage='session';
       const session = await createSession(env.DB, id, {previousToken:readSessionCookie(request)});
       return redirect('/#account', '', session.cookie);
     } catch { return failed(); }

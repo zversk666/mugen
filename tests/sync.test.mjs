@@ -43,7 +43,7 @@ class Element {
 }
 const tree=node=>[node,...(node.children||[]).flatMap(tree)];
 const original={onboardingComplete:true,theme:1,entries:{'2026-01-01':{note:'private-text'}}};
-function device(initial,existing){
+function device(initial,existing,hash='',session=cookie){
  const store=new Map(existing),screen=new Element('main'),nav=new Element('nav'),root=new Element('html');
  root.dataset.mugenCloud='true';
  if(initial)store.set('mugen:v1',JSON.stringify(initial));
@@ -53,16 +53,16 @@ function device(initial,existing){
   createTextNode:t=>({textContent:t}),querySelector:s=>s==='#screen'?screen:s==='#nav'?nav:new Element('meta'),
   addEventListener:(k,fn)=>events[k]=fn};
  const ctx=vm.createContext({document,window:{addEventListener:(k,fn)=>events[k]=fn},localStorage,
-  location:{hash:''},navigator:{},crypto,console,TextEncoder,TextDecoder,AbortController,atob,btoa,
+  location:{hash,pathname:'/'},history:{replaceState(){ctx.location.hash=''}},session,navigator:{},crypto,console,TextEncoder,TextDecoder,AbortController,atob,btoa,
   setTimeout,clearTimeout,queueMicrotask,confirm:()=>true,offline:false,
   fetch:async(path,options)=>{
    if(ctx.offline)throw Error('offline');
    requests.push([path,options.body]);
-   return worker.fetch(new Request(origin+path,{...options,headers:{Origin:origin,Cookie:ctx.session||cookie,...options.headers}}),env);
+   return worker.fetch(new Request(origin+path,{...options,headers:{Origin:origin,Cookie:ctx.session,...options.headers}}),env);
   }});
  const evaluate=src=>vm.runInContext(src,ctx);
  for(const file of ['home.js','sync.js','app.js'])evaluate(read(file));
- if(initial)evaluate('show(4)');
+ if(initial&&!hash)evaluate('show(4)');
  const find=text=>tree(screen).find(n=>n.textContent===text);
  const click=async text=>{
   const button=find(text);
@@ -73,6 +73,15 @@ function device(initial,existing){
  return {click,find,input,screen,store,events,ctx,requests,evaluate,local:()=>JSON.parse(localStorage.getItem('mugen:v1'))};
 }
 const check='Проверить облачную копию',unlock='Разблокировать и включить синхронизацию';
+env.YANDEX_CLIENT_ID='testclient';
+for(const initial of [undefined,original]){
+ const failed=device(initial,undefined,'#account-token','');
+ await delay(20);
+ assert(failed.find('MUGEN не смог обменять код на токен. Попробуй войти заново.'));
+ assert(failed.find('Войти с Яндекс ID'));
+ assert(!failed.find(check));
+ assert.equal(failed.ctx.location.hash,'');
+}
 const a=device(original);
 await delay(20);
 assert(!a.requests.some(([path])=>path==='/api/sync'));

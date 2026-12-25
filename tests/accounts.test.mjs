@@ -40,7 +40,7 @@ assert.equal(await lookupSession(DB,request('/api/session',{Cookie:SESSION_COOKI
 assert.equal((await lookupSession(DB,request('/api/session',{Cookie:cookie}))).id,first);
 
 const health=await api('/api/health');
-assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.1',authentication:'not_configured',syncAvailable:false});
+assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.1.1',authentication:'not_configured',syncAvailable:false});
 assert.match(health.headers.get('Cache-Control'),/no-store/);
 assert.equal(health.headers.get('Access-Control-Allow-Origin'),null);
 const guest=await api('/api/session');
@@ -87,6 +87,12 @@ const names=readdirSync(new URL('../dist/',import.meta.url),{recursive:true}).ma
 assert(!names.some(n=>/server|test|wrangler|\.env|\.git|README/.test(n)));
 assert.equal(names.filter(n=>n.endsWith('.webp')).length,8);
 assert.match(readFileSync(new URL('../dist/index.html',import.meta.url),'utf8'),/data-mugen-cloud="true"/);
+const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
+const precache=readFileSync(new URL('../dist/sw.js',import.meta.url),'utf8');
+for(const asset of ['sync.js','app.js','style.css','home.js']){
+ const ref=html.split('"').find(x=>x.startsWith(asset+'?v='));
+ assert(ref && precache.includes("'./"+ref+"'"));
+}
 assert(!readFileSync(new URL('../index.html',import.meta.url),'utf8').includes('data-mugen-cloud'));
 const buildConfig=JSON.parse(readFileSync(new URL('../wrangler.jsonc.example',import.meta.url),'utf8'));
 assert.deepEqual(buildConfig.assets.run_worker_first,['/api','/api/*']);assert.equal(buildConfig.d1_databases[0].binding,'DB');
@@ -137,16 +143,17 @@ async function initiate(){
 }
 try{
  const query='code=testcode';
- const failure=async response=>{
-  assert.equal(response.headers.get('Location'),'/#account-error');
-  assert.match(response.headers.get('Set-Cookie'),/Max-Age=0/);
+ const failure=async (response,reason)=>{
+  assert.equal(response.headers.get('Location'),'/#account-'+reason);
+  if(['cookie','state'].includes(reason))assert.equal(response.headers.get('Set-Cookie'),null);
+  else assert.match(response.headers.get('Set-Cookie'),/Max-Age=0/);
  };
- await failure(await api(callback+'?state=fake&'+query));
- await failure(await (await initiate())(query+'&state=bad'));
- await failure(await (await initiate())(query+'&code=bad'));
+ await failure(await api(callback+'?state=fake&'+query),'cookie');
+ await failure(await (await initiate())(query+'&state=bad'),'state');
+ await failure(await (await initiate())(query+'&code=bad'),'code');
  assert.equal((await (await initiate())('error=access_denied')).headers.get('Location'),'/#account-cancel');
  assert.equal(calls,0);
- await failure(await (await initiate())(query));
+ await failure(await (await initiate())(query),'identity');
  assert.equal(rowCount('accounts'),initial);
  client='testclient';
  async function login(previous=''){
@@ -226,12 +233,12 @@ async function googleFlow(){
 try{
  const location=res=>res.headers.get('Location');
  assert.equal(location(await (await googleFlow())('error=access_denied')),'/#account-cancel');
- assert.equal(location(await (await googleFlow())('code=googlecode&state=fake')),'/#account-error');
- assert.equal(location(await (await googleFlow())('code=googlecode',callback)),'/#account-error');
+ assert.equal(location(await (await googleFlow())('code=googlecode&state=fake')),'/#account-state');
+ assert.equal(location(await (await googleFlow())('code=googlecode',callback)),'/#account-cookie');
  assert.equal(requests,0);
  for(mode of ['reject','missing']){
   const res=await (await googleFlow())();
-  assert.equal(location(res),'/#account-error');
+  assert.equal(location(res),mode==='reject'?'/#account-token':'/#account-identity');
   assert.match(res.headers.get('Set-Cookie'),/Max-Age=0/);
   assert.equal(rowCount('accounts'),beforeGoogle);
  }

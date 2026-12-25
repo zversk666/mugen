@@ -1,4 +1,5 @@
 import {readFileSync,writeFileSync,mkdirSync,copyFileSync,rmSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root = fileURLToPath(new URL('../',import.meta.url));
@@ -15,5 +16,16 @@ for (const path of files) {
 }
 const page=join(out,'index.html'),html=readFileSync(page,'utf8');
 if (!html.includes('<html lang="ru">')) throw new Error('Cloud build marker missing');
-writeFileSync(page,html.replace('<html lang="ru">','<html lang="ru" data-mugen-cloud="true">'));
+// Pin the HTML and offline precache to the same asset URLs across iPhone upgrades.
+let cloud=html.replace('<html lang="ru">','<html lang="ru" data-mugen-cloud="true">');
+const worker=join(out,'sw.js');
+let sw=readFileSync(worker,'utf8');
+for(const asset of ['app.js','sync.js','home.js','style.css']){
+ const hash=createHash('sha256').update(readFileSync(join(out,asset))).digest('hex').slice(0,12);
+ const versioned=asset+'?v='+hash;
+ cloud=cloud.replace('"'+asset+'"','"'+versioned+'"');
+ sw=sw.replace("'./"+asset+"'","'./"+versioned+"'");
+}
+writeFileSync(page,cloud);
+writeFileSync(worker,sw);
 console.log('Cloudflare static assets ready: '+files.length+' files.');
