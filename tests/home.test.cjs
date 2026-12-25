@@ -581,3 +581,20 @@ ctx.fetch=async()=>{throw Error('offline')};tree(screen).find(n=>n.textContent==
   assert.equal(ctx.mugenDayInfo(data,today)(today).phase,'follicular');
  }
 }
+
+// School ranks use distinct, saved local dates, not forecasts or streaks.
+{
+ const entries={'2026-02-30':{updatedAt:'test'},'2026-12-25':{updatedAt:'test'},'2026-12-24':{periodStart:true},'bad':{}};
+ const thresholds=[0,7,14,30,60,90];
+ for(let n=0;n<=91;n++){
+  const result=ctx.mugenRank({entries},'2026-12-24');
+  const level=thresholds.findLastIndex(min=>n>=min);
+  assert.equal(result.days,n);assert.equal(result.level,level);
+  assert.equal(result.next,thresholds[level+1]);
+  assert.equal(result.percent,result.next?100*n/result.next:100);
+  if(n===90)assert.equal(result.name,'Особый ранг');
+  const date=ctx.mugenDate(ctx.mugenOrdinal('2026-12-24')-3*n);
+  entries[date]={updatedAt:'saved',mood:'Хорошее'};
+  entries[date]={...entries[date],updatedAt:'edited',note:'test'};
+ }
+}

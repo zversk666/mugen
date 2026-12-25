@@ -1495,10 +1495,13 @@ function calendarIcon(phase,cls){
 
 let diaryFrom='',diaryTo='',diarySymptom='';
 let diaryTab='records',diaryQuery='',diaryFavorite=false,diaryTag='',diaryMood='',diaryEditing=null;
+function mugenDiaryRecords(data,today){
+ return Object.entries(mugenEntries(data)).filter(([date,e])=>mugenOrdinal(date)!==null&&date<=today&&e&&typeof e==='object'&&!Array.isArray(e)&&e.updatedAt);
+}
 function renderMugenDiaryHistory(root,heading){
  root.className='home-dashboard today-dashboard diary-dashboard';root.style.setProperty('--phase','#ff8c91');
  const today=mugenDay(),data=storage.read()||{},entries=mugenEntries(data);
- const records=Object.entries(entries).filter(([date,e])=>mugenOrdinal(date)!==null&&date<=today&&e&&typeof e==='object'&&e.updatedAt).sort((a,b)=>b[0].localeCompare(a[0]));
+ const records=mugenDiaryRecords(data,today).sort((a,b)=>b[0].localeCompare(a[0]));
  const tags=[...new Set(records.flatMap(([,e])=>Array.isArray(e.tags)?e.tags:[]))].sort();
  const line=mugenNode('div','today-title diary-title');
  line.append(heading);
