@@ -115,7 +115,7 @@ export function oauth(config) {
       if(linkHash)return redirect('/#account-'+await linkVerified(env.DB,request,linkHash,config.name,subject));
       const id = await resolveVerifiedIdentity(env.DB, config.name, subject);
       stage='session';
-      const session = await createSession(env.DB, id, {previousToken:readSessionCookie(request),identity:{provider:config.name,subject}});
+      const session = await createSession(env.DB, id, {request,previousToken:readSessionCookie(request),identity:{provider:config.name,subject}});
       return redirect('/#account', '', session.cookie);
     } catch (error) {
       return error instanceof ExchangeError ? failed('token-' + error.message) : failed();

@@ -1,3 +1,4 @@
+import {recordActivity} from './activity.mjs';
 // Server-only helpers. A provider adapter must verify the provider's identity
 // before calling resolveVerifiedIdentity. Never call it with browser-supplied IDs.
 export const PROVIDERS = Object.freeze(['google','yandex','vk','telegram']);
@@ -60,7 +61,7 @@ function sessionCookie(token, lifetime) {
 }
 export function clearSessionCookie() { return sessionCookie('', 0); }
 
-export async function createSession(db, accountId, {previousToken = null, identity = null, now = nowSeconds()} = {}) {
+export async function createSession(db, accountId, {previousToken = null, request = null, identity = null, now = nowSeconds()} = {}) {
   const token = randomToken(), hash = await hashSessionToken(token);
   const expires = now + SESSION_TTL_SECONDS;
   const statements = [
@@ -76,6 +77,7 @@ export async function createSession(db, accountId, {previousToken = null, identi
   }
   const [,insert]=await db.batch(statements);
   if(insert.meta.changes!==1)throw Error('Identity changed');
+  if(request)await recordActivity(db,hash,request,now);
   return { cookie: sessionCookie(token, SESSION_TTL_SECONDS), expiresAt: expires };
 }
 
@@ -87,6 +89,7 @@ export async function lookupSession(db, request, now = nowSeconds()) {
     FROM sessions s JOIN accounts a ON a.id = s.account_id
     WHERE s.token_hash = ? AND s.expires_at > ?`).bind(hash, now).first();
   if (!data) return null;
+  await recordActivity(db,hash,request,now);
   const result = await db.prepare('SELECT provider FROM identities WHERE account_id = ? ORDER BY provider')
     .bind(data.id).all();
   return { id: data.id, providers: (result.results || []).map(x => x.provider), expiresAt: data.expires_at };

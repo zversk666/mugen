@@ -135,6 +135,66 @@ function mugenSettings(card){
  }
 }
 const openSettings=new Set();
+function mugenSessions(actions,accountId){
+ const content=mugenNode('div','home-form session-panel');
+ const fold=mugenFold('Активные сеансы',content);
+ const status=mugenNode('p','home-muted');
+ status.setAttribute('role','status');
+ const list=mugenNode('div','home-form');
+ const refresh=mugenButton('Обновить список',()=>load());
+ const date=seconds=>new Date(seconds*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+ let busy=false;
+ function revoke(item){
+  const question=item?'Завершить сеанс «'+(item.device||'Неизвестное устройство')+'» от '+date(item.createdAt)+'?':'Выйти на всех устройствах, кроме этого?';
+  if(!busy&&confirm(question+' Для доступа к облаку потребуется повторный вход. Локальные записи сохранятся. Для синхронизации может понадобиться ключ восстановления.'))return load(item?item.id:'others');
+ }
+ async function load(target){
+  if(busy)return;
+  busy=refresh.disabled=true;
+  list.replaceChildren();
+  status.textContent=target?'Завершаем сеансы…':'Проверяем сеансы…';
+  try{
+   const headers={'X-Mugen-Account':accountId};
+   if(target)headers['X-Mugen-Session']=target;
+   const response=await fetch('/api/sessions'+(target?'/revoke':''),{
+    method:target?'POST':'GET',headers,credentials:'same-origin',cache:'no-store',redirect:'error'
+   });
+   if(response.status===401||response.status===403){
+    status.textContent='Сеанс изменился. Нажми «Проверить подключение».';
+    return;
+   }
+   if(response.status===409){
+    status.textContent='Сеанс уже недоступен. Обнови список.';
+    return;
+   }
+   if(!response.ok)throw Error();
+   const {sessions}=await response.json();
+   if(!Array.isArray(sessions)||!sessions[0]?.isCurrent)throw Error();
+   status.textContent=target==='others'?'Остальные сеансы завершены.':target?'Сеанс завершён.':
+     sessions.length===1?'Открыт только этот сеанс.':'Активных сеансов — '+sessions.length;
+   for(const item of sessions){
+    const row=mugenNode('div','session-item');
+    row.append(mugenNode('strong','',item.device||'Неизвестное устройство'));
+    if(item.isCurrent)row.append(mugenNode('small','session-current','Текущий сеанс'));
+    row.append(mugenNode('small','home-muted','Вход · '+date(item.createdAt)),
+      mugenNode('small','home-muted','Активность · '+(item.lastSeen?date(item.lastSeen):'нет данных')));
+    if(!item.isCurrent){
+     const close=mugenButton('Завершить сеанс',()=>revoke(item));
+     close.setAttribute('aria-label','Завершить сеанс '+(item.device||'')+' от '+date(item.createdAt));
+     row.append(close);
+    }
+    list.append(row);
+   }
+   if(sessions.length>1)list.append(mugenButton('Выйти на всех устройствах, кроме этого',()=>revoke(null)));
+  }catch{
+   list.replaceChildren();
+   status.textContent=target?'Не удалось подтвердить выход. Обнови список.':'Не удалось загрузить сеансы. Проверь интернет и повтори попытку.';
+  }finally{busy=refresh.disabled=false}
+ }
+ content.append(status,list,refresh,mugenNode('small','home-muted','Активность показывает последнее обращение к серверу с точностью до минуты. На одном устройстве может быть несколько сеансов. Удалённый выход не стирает локальные записи.'));
+ fold.ontoggle=()=>{if(fold.open)return load()};
+ actions.append(fold);
+}
 function mugenMethods(actions,account,providers,enabled,message,refresh){
  const list=mugenNode('div','home-form');
  const connected=account.providers;
@@ -232,6 +292,7 @@ function mugenCloudAccountPanel(root){
     const security=mugenNode('div','home-form profile-security');
     const fold=mugenFold('Синхронизация и безопасность',security,!storage.read()?.onboardingComplete||message==='#account');
     actions.append(fold);
+    if(data.account?.id)mugenSessions(actions,data.account.id);
     if(!data.syncAvailable||!data.account?.id){
      if(typeof mugenSync!=='undefined')mugenSync.stop();
      security.append(mugenNode('p','home-muted','Синхронизация недоступна для этой сессии. Нажми «Проверить подключение».'));
@@ -272,7 +333,7 @@ function mugenCloudAccountPanel(root){
    status.textContent=logout?'Не удалось подтвердить выход. Проверь подключение.':'Сервер недоступен. Дневник работает локально.';
   }finally{retry.disabled=false}
  }
- panel.append(actions,retry,mugenNode('small','home-muted','MUGEN 15.6 · Cloudflare'));root.append(panel);check(result);
+ panel.append(actions,retry,mugenNode('small','home-muted','MUGEN 15.7 · Cloudflare'));root.append(panel);check(result);
  panel.refreshSession=()=>check();
 }
 function apply(){const [,a,g,b]=themes[selected];for(const [k,v] of [['accent',a],['glow',g],['base',b]])document.documentElement.style.setProperty('--'+k,v);document.querySelector('meta[name=theme-color]').content=b;mugenApplyAppearance()}apply();function themePanel(card){const h=document.createElement('h2');h.textContent='Оформление';card.append(h);const list=document.createElement('div');list.className='themes';themes.forEach(([name,color],i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',String(i===selected));const sw=document.createElement('span');sw.className='swatch';sw.style.background=color;b.append(sw,document.createTextNode(name));b.onclick=()=>{selected=i;apply();const ok=storage.write({...storage.read(),theme:i});show(4);if(!ok){const msg=document.createElement('p');msg.textContent='Не удалось сохранить тему на устройстве.';screen.append(msg)}};list.append(b)});card.append(list)}function show(i){if(i!==1)calendarSelected=null;screen.replaceChildren();const h=document.createElement('h1');h.textContent=pages[i][0];screen.append(h);const card=document.createElement('section');card.className='card';if(i===0){card.className='home-dashboard';renderMugenHome(card)}else if(i===1){renderMugenCalendar(card)}else if(i===2){card.className='home-dashboard';renderMugenDiaryHistory(card)}else if(i===3){renderMugenStatistics(card)}else{const p=document.createElement('p');p.textContent=['','Календарь будет добавлен на следующем этапе.','История записей будет добавлена на следующем этапе.','Здесь появится статистика цикла.','Локальное хранение · Без подписок'][i];if(i===4)mugenSettings(card);else card.append(p)}screen.append(card);[...nav.children].forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(card.mugenOpenDialog)card.mugenOpenDialog()}pages.forEach(([name,icon],i)=>{const b=document.createElement('button');const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');const path=document.createElementNS(s.namespaceURI,'path');path.setAttribute('d',['M3 10 12 3l9 7v11h-6v-7H9v7H3z','M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16','M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5','M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16V5','M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2 2 M16.4 16.4l2 2 M18.4 5.6l-2 2 M7.6 16.4l-2 2 M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10'][i]);s.append(path);b.append(s,document.createTextNode(name));b.onclick=()=>show(i);nav.append(b)});show(0);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
