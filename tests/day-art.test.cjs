@@ -53,10 +53,17 @@ async function checkToday(theme,today,expected,extra={}){
  await checkToday(0,'2026-12-22','megumi');
  assert.equal(gestures,1);
  context.mugenMegumiDomain=megumi;
+ const yuta=context.mugenYutaCopy;
+ let summons=0;
+ context.mugenYutaCopy=()=>{summons++};
  records.set('ovulation',new Blob(['custom']));
  await checkToday(3,'2026-12-15','blob:local-art');
  await check('ovulation','blob:local-art');
+ assert.equal(summons,0);
  records.delete('ovulation');
+ await checkToday(3,'2026-12-15','yuta');
+ assert.equal(summons,1);
+ context.mugenYutaCopy=yuta;
  assert.equal(vm.runInContext('mugenArtNames.ovulation',context),'Юта');
  records.set('period',new Blob(['personal']));
  await checkToday(2,'2026-12-01','blob:local-art');

@@ -30,8 +30,8 @@ function boot(blocked=false){
  return {ctx,document,screen,panel,ring,timers,appearance};
 }
 const {ctx,document:doc,screen,panel,ring,timers,appearance}=boot();
-assert(panel().includes('Открыто 0 из 13'));
-assert.equal(panel().filter(s=>s==='?').length,13);
+assert(panel().includes('Открыто 0 из 14'));
+assert.equal(panel().filter(s=>s==='?').length,14);
 assert(!panel().includes('Пурпурный'));
 const down=r=>r.handlers.pointerdown({isPrimary:true,button:0,clientX:5,clientY:5});
 const gojo=ring('infinity');
@@ -43,7 +43,7 @@ const slot=new Element();ctx.mugenYutaCopy(slot);assert(!slot.handlers.click);
 doc.documentElement.dataset.infinityPower='normal';
 down(gojo);timers.get(1000)();
 assert.equal(gojo.children[0].className,'hollow-purple');
-assert(panel().includes('Открыто 1 из 13'));
+assert(panel().includes('Открыто 1 из 14'));
 const reload=boot();
 assert(reload.panel().includes('Пурпурный'));
 reload.ring('infinity').mugenEffect({preventDefault(){}});
@@ -52,8 +52,11 @@ for(const id of ['shrine','shadows','resonance','flash','love']){
  const r=ring(id);down(r);timers.get(1000)();
 }
 assert.equal(saved.size,5);
-ctx.mugenYutaCopy(slot);
-slot.handlers.click();slot.handlers.click();
+const yutaHero=new Element();
+yutaHero.classList={contains:name=>name==='calendar-hero'};
+ctx.mugenYutaCopy(slot,yutaHero,{});
+const copyKey=()=>slot.handlers.keydown({key:'Enter',preventDefault(){}});
+copyKey();copyKey();
 assert.equal(slot.children.length,1);
 assert.equal(slot.children[0].className,'yuta-copy');
 assert(boot().panel().includes('Копирование'));
@@ -63,11 +66,11 @@ saved.set('mugen:technique:v1:resonance','1');
 assert(boot().panel().includes('Копирование'));
 assert.equal(saved.size,6);
 assert.equal(screen.children.length,6);
-assert(boot().panel().includes('Открыто 6 из 13'));
+assert(boot().panel().includes('Открыто 6 из 14'));
 assert.equal(ring('neutral').handlers.pointerdown,undefined);
 const temp=boot(true);
 temp.ring('love').mugenEffect({preventDefault(){}});
-assert(temp.panel().includes('Открыто 1 из 13'));
+assert(temp.panel().includes('Открыто 1 из 14'));
 assert(temp.panel().some(s=>s?.includes('до перезагрузки')));
 console.log('PASS: techniques, cancellation, energy saver, neutral theme, persistence, deduplication and fallback');
 
@@ -119,7 +122,7 @@ console.log('PASS: techniques, cancellation, energy saver, neutral theme, persis
  now+=200;frame(now);assert(canvas.isConnected);
  now+=250;frame(now);assert(!canvas.isConnected);assert.equal(frame,null);
  assert.equal(saved.size,7);
- assert(boot().panel().includes('Открыто 7 из 13'));
+ assert(boot().panel().includes('Открыто 7 из 14'));
  assert(boot().panel().includes('Пурпурный'));
  assert(boot().panel().includes('Бесконечность'));
  event('pointerdown');event('pointermove',240);event('pointercancel');
@@ -171,7 +174,7 @@ console.log('PASS: Infinity barrier gestures, reduced motion, frame cleanup and 
  const layer=slot.children[0];
  assert(Math.abs(parseFloat(layer.style.width)-220)<.01);
  assert(Math.abs(parseFloat(layer.style.top)-(250-1200*220/729)*.46)<.01);
- assert(panel().includes('Открыто 8 из 13'));
+ assert(panel().includes('Открыто 8 из 14'));
  assert(boot().panel().includes('Шесть глаз'));
  tap();tap();assert.equal(slot.children.length,1);
  timers.get(3000)();
@@ -237,7 +240,7 @@ console.log('PASS: Six Eyes double tap, single tap, scroll, ring, swipe, cleanup
  scene.handlers.click({detail:1});assert(scene.open);
  scene.handlers.pointerdown();scene.handlers.click({detail:1});
  assert(!scene.open&&!timers.has(8500));
- assert(panel().includes('Открыто 9 из 13'));
+ assert(panel().includes('Открыто 9 из 14'));
  assert(boot().panel().includes('Необъятная пустота'));
  hold();await settle();video.onended();assert(!scene.open);
  hold();await settle();timers.get(8500)();assert(!scene.open);
@@ -267,7 +270,7 @@ console.log('PASS: logo hold, load failure, lock, dismissal, timeout, hidden pag
  assert.equal(saved.size,9);
  down();event('pointermove',245,80);event('pointerup',250,75);
  assert.equal(hero.children[0].children.length,3);
- assert(panel().includes('Открыто 10 из 13'));
+ assert(panel().includes('Открыто 10 из 14'));
  assert(boot().panel().includes('Рассечение'));
  let blocked=0;
  const click=()=>hero.handlers.click({detail:1,preventDefault(){blocked++}});
@@ -326,7 +329,7 @@ for(const width of [320,390]){
  assert.equal((layer.innerHTML.match(/<ellipse rx="39"/g)||[]).length,4);
  assert.equal(parseFloat(layer.style.left),(img.clientWidth-250)*.5);
  img.clientWidth=300;resize();assert.equal(layer.style.top,'-20px');
- assert(panel().includes('Открыто 11 из 13'));
+ assert(panel().includes('Открыто 11 из 14'));
  assert(boot().panel().includes('Пробуждение Сукуны'));
  const keyboard=()=>hero.handlers.keydown({shiftKey:true,key:'ArrowUp',preventDefault(){}});
  keyboard();assert.equal(slot.children.length,1);
@@ -375,7 +378,7 @@ console.log('PASS: Sukuna hold, gestures, eligibility, alignment, cleanup and el
  assert(scene.open&&video.muted&&video.playsInline);
  assert.deepEqual(scene.children,[video]);
  video.onended();assert(!scene.open);assert.equal(revoked,1);
- assert(panel().includes('Открыто 12 из 13'));
+ assert(panel().includes('Открыто 12 из 14'));
  tap();tap();await settle();scene.handlers.click();assert(!scene.open);
  fail=true;tap();tap();await settle();
  assert(!scene.open);assert.deepEqual(scene.children,[video]);
@@ -395,7 +398,7 @@ console.log('PASS: Sukuna hold, gestures, eligibility, alignment, cleanup and el
  assert.equal(clip,'./assets/chimera-garden.mp4');
  assert(scene.open);assert.deepEqual(scene.children,[video]);
  video.onended();assert(!scene.open);
- assert(boot().panel().includes('Открыто 13 из 13'));
+ assert(boot().panel().includes('Открыто 13 из 14'));
  const calendar=new Element(),portrait=new Element();
  calendar.classList={contains:name=>name==='calendar-hero'};
  portrait.setAttribute=(key,value)=>portrait[key]=value;
@@ -405,6 +408,26 @@ console.log('PASS: Sukuna hold, gestures, eligibility, alignment, cleanup and el
  await settle();assert(scene.open);scene.handlers.click();assert(!scene.open);
  assert.equal(saved.size,13);
  appearance.easter=false;tap();tap();await settle();assert(!scene.open);
+ appearance.easter=true;
+ const yutaSlot=new Element();
+ ctx.mugenYutaCopy(yutaSlot,hero,img);
+ tap();tap();await settle();
+ assert.equal(clip,'./assets/yuta-rika.mp4');
+ assert(scene.open);assert.deepEqual(scene.children,[video]);
+ assert.equal(yutaSlot.children.length,0);
+ video.onended();assert(!scene.open);
+ assert(boot().panel().includes('Открыто 14 из 14'));
+ tap();timers.get(320)();assert.equal(yutaSlot.children[0].className,'yuta-copy');
+ assert(!hero.parentElement.open);assert(!scene.open);
+ const day=new Element(),daySlot=new Element(),card=new Element();
+ day.classList={contains:name=>name==='day-banner'};
+ day.closest=()=>card;
+ doc.querySelector=selector=>selector==='dialog[open]'?card:body.children.find(el=>el.open);
+ ctx.mugenYutaCopy(daySlot,day,img);
+ daySlot.handlers.keydown({key:'ArrowLeft',shiftKey:true,preventDefault(){}});
+ await settle();assert(scene.open);scene.handlers.click();assert(!scene.open);
+ assert.equal(saved.size,14);
+ console.log('PASS: Rika double tap, Copy single tap, day dialog, skip and fourteenth discovery');
  console.log('PASS: Megumi portrait, keyboard, skip and thirteenth discovery');
  console.log('PASS: video only, immediate exit, failed playback, skip, single tap, page exit and twelfth discovery');
 })().catch(err=>{console.error(err);process.exitCode=1});
