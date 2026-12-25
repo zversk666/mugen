@@ -22,6 +22,26 @@ function openDiaryRecord(){
  assert.equal(item.ontoggle,null);
  assert.equal(tree(item).filter(n=>n.className==='diary-body').length,1);
 }
+// Switching sections starts at the top. Reselecting the current tab keeps the draft.
+{
+ const scrolls=[];
+ ctx.scrollTo=(x,y)=>scrolls.push([x,y]);
+ for(const index of [1,3,4,0,2]){
+  nav.children[index].onclick();
+  assert.equal(nav.children[index].attrs['aria-current'],'page');
+  assert.equal(nav.children.filter(b=>b.attrs['aria-current']==='page').length,1);
+  assert.equal(tree(screen).filter(n=>n.tagName==='h1').length,1);
+ }
+ tree(screen).find(n=>n.textContent==='Новая запись').onclick();
+ const field=tree(screen).find(n=>n.tagName==='textarea');
+ field.value='Черновик';
+ nav.children[2].onclick();
+ assert.equal(tree(screen).find(n=>n.tagName==='textarea'),field);
+ assert.equal(field.value,'Черновик');
+ assert.deepEqual(scrolls,Array(6).fill([0,0]));
+ delete ctx.scrollTo;
+ vm.runInContext('diaryEditing=null;show(0)',ctx);
+}
 const beforeQuick=structuredClone(store),dateKey='2026-12-24';
 const previous={note:'Тест',symptoms:['Боль'],periodStart:true,pain:3,flow:'Средние',favorite:true,tags:['день'],observations:{a:'x'}};
 store.entries={[dateKey]:previous};
