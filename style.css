@@ -593,7 +593,7 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 
 /* 17.0 · Бесконечность */
 .infinity-power{display:none}
-:root[data-infinity=on] .infinity-power{
+:root:is([data-infinity=on],[data-shrine=on]) .infinity-power{
  display:flex;align-items:center;gap:12px;justify-content:space-between;
  padding:10px 0;border-top:1px solid #ffffff20;font-size:15px;cursor:pointer
 }
@@ -708,3 +708,78 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 :root[data-infinity=on][data-glow=off] .today-hero .home-orbit::after{filter:none}
 :root[data-infinity=on][data-glow=off] .today-dashboard>.card:is(.today-cycle,.today-moods,.today-forecast){background:var(--ice-panel)}
 :root[data-infinity=on][data-glow=off] .today-start.primary{box-shadow:none}
+
+/* 17.1 · Зловещее святилище */
+:root[data-shrine=on]{
+ --ember:#ff3347;--ash-speed:18s;--fire:12px;--rim:#ff485ba6;--ash:.75
+}
+:root[data-shrine=on][data-glow=low]{--fire:5px;--rim:#c74555aa;--ash:.4}
+:root[data-shrine=on][data-glow=high]{--fire:19px;--rim:#ff6677;--ash:1}
+:root[data-shrine=on][data-motion=low]{--ash-speed:32s}
+:root[data-shrine=on][data-motion=high]{--ash-speed:11s}
+:root[data-shrine=on] body{
+ isolation:isolate;color:#fff4f5;
+ background:radial-gradient(ellipse at 70% 80%,#420810,transparent 58%),var(--base)
+}
+:root[data-shrine=on] body::before,:root[data-shrine=on] body::after{
+ content:'';position:fixed;pointer-events:none;z-index:-1;inset:0;margin:auto;max-width:680px
+}
+:root[data-shrine=on] body::before{
+ background:linear-gradient(90deg,#100407aa,transparent 44% 56%,#100407aa),url('./assets/shrine.webp') center top/cover no-repeat;
+ top:env(safe-area-inset-top);bottom:auto;height:clamp(124px,35vw,194px);
+ mask-image:linear-gradient(black 62%,transparent)
+}
+:root[data-shrine=on] body::after{
+ opacity:var(--ash);top:-80px;bottom:-80px;
+ background:radial-gradient(circle at 8% 30%,#ff7b51 1px,transparent 1.6px) 0 0/169px 277px,
+ radial-gradient(circle at 83% 72%,#ff3547 .9px,transparent 1.5px) 0 0/137px 197px
+}
+:root[data-shrine=on] header img{filter:grayscale(1) sepia(1) saturate(12) hue-rotate(308deg);mix-blend-mode:screen}
+:root[data-shrine=on] :is(header,.today-title){text-shadow:0 1px 5px #000,0 1px 9px #000}
+:root[data-shrine=on] :is(.today-title span,.today-name,.today-forecast .home-disclaimer){color:#f8dee1}
+:root[data-shrine=on] :is(.today-dashboard>.card,.diary-month .diary-entry,.settings-dashboard>.settings-fold,.settings-dashboard>.settings-stack){
+ background:linear-gradient(135deg,#26070df5,#100407f7 55%,#260509ef);
+ border-color:var(--rim);box-shadow:inset 0 0 var(--fire) #fa163a24,0 0 var(--fire) #ff00221c
+}
+:root[data-shrine=on]:not([data-glow=off]) .today-dashboard>.card{
+ background-image:linear-gradient(133deg,transparent 12px,#ffacaa 13px,transparent 14px),
+ linear-gradient(133deg,transparent calc(100% - 19px),#ff5164 calc(100% - 18px),transparent calc(100% - 17px)),
+ linear-gradient(135deg,#26070df5,#100407f7 55%,#260509ef)
+}
+:root[data-shrine=on] .today-hero{
+ background:radial-gradient(ellipse at 80% 30%,#8d101e,transparent 70%),#100305;
+ overflow:hidden;border-radius:17px;margin:1px
+}
+:root[data-shrine=on] .today-hero .home-orbit{
+ background:#0b0105ba url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg fill='%23c42634'%3E%3Cpath id='mark' d='M60 6l2 8-2 6-2-6zM57 9l-5 7 6 1-3-3zM63 9l5 7-6 1 3-3zM79 10q14 6 25 21l-10-8-7 1 3-4zM41 10Q27 16 16 31l10-8 7 1-3-4z'/%3E%3Cuse href='%23mark' transform='rotate(180 60 60)'/%3E%3Cpath d='M6 60l13-3-6 3 6 3zM114 60l-13-3 6 3-6 3z'/%3E%3C/g%3E%3C/svg%3E") center/contain;
+ box-shadow:inset 0 0 var(--fire) #ff1c3040
+}
+:root[data-shrine=on] .today-hero .home-orbit::before{
+ background:conic-gradient(var(--ember) var(--today-angle),transparent 0);
+ border:1px solid #d22a40
+}
+:root[data-shrine=on] .today-start.primary{
+ color:white;opacity:1;border:1px solid var(--rim);background:linear-gradient(#a3071d,#630515);
+ box-shadow:inset 0 0 var(--fire) #ff4048aa,0 0 var(--fire) #ff182e55
+}
+:root[data-shrine=on] .today-start:disabled::before{content:'✓';margin-right:8px}
+:root[data-shrine=on] .today-mood[aria-pressed=true] :is(.today-face,.mood-icon){
+ box-shadow:0 0 var(--fire) #ff233e99,inset 0 0 var(--fire) #ff002866;color:#ffe1e3
+}
+:root[data-shrine=on] #nav{background:#100307fa;border-color:var(--rim)}
+:root[data-shrine=on] #nav button{color:#eedce1}
+:root[data-shrine=on] #nav button[aria-current]{color:#ff6274}
+:root[data-shrine=on][data-glow=off]{--fire:0px;--rim:#94414a;--ash:0}
+:root[data-shrine=on][data-glow=off] .home-orbit::after{filter:none}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-shrine=on][data-infinity-power=normal]:not([data-motion=off]):not([data-glow=off]) body:not([data-curtain]):not(:has(#pin-gate[open]))::after{
+  animation:ash-rise var(--ash-speed) linear infinite
+ }
+ .shrine-domain{
+  position:absolute;inset:0;pointer-events:none;border-radius:50%;z-index:2;
+  background:#130305 url('./assets/shrine.webp') center/cover;box-shadow:0 0 22px #fc203c;
+  animation:domain-open 1.5s ease-out both
+ }
+}
+@keyframes ash-rise{0%{opacity:0;transform:translateY(60px)}20%,80%{opacity:var(--ash)}100%{opacity:0;transform:translateY(-60px)}}
+@keyframes domain-open{0%{transform:scale(.3);opacity:0}25%,72%{transform:scale(1);opacity:1}100%{transform:scale(1.18);opacity:0}}
