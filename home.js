@@ -423,6 +423,7 @@ const mugenTechniques=[
  {id:'barrier',name:'Бесконечность',who:'Годзё',description:'Проведи пальцем вбок по иллюстрации на главной. Потоки света замедлятся у границы барьера и обогнут палец.'},
  {id:'six-eyes',name:'Шесть глаз',who:'Годзё',description:'Дважды коснись стандартного портрета Годзё на главной или в календаре. В глазах вспыхивает голубой свет.'},
  {id:'void',name:'Необъятная пустота',who:'Годзё',description:'Удерживай логотип MUGEN две секунды. Коснись экрана, чтобы вернуться раньше.'},
+ {id:'awakening',name:'Пробуждение Сукуны',who:'Сукуна',description:'Удерживай портрет Сукуны на главной две секунды. По очереди вспыхивают четыре глаза и проклятые метки.'},
  {id:'dismantle',name:'Рассечение',who:'Сукуна',description:'Проведи по диагонали по портрету Сукуны на главной. Три алых разреза на мгновение рассекают пространство.'},
  {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
  {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
@@ -456,6 +457,7 @@ function mugenTechniquePanel(section){
   section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
   if(!mugenDiscovered('barrier'))section.append(mugenNode('p','home-muted','У Годзё есть вторая техника. В его теме проведи пальцем вбок по правой части карточки на главной или нажми Shift + →.'));
   if(!mugenDiscovered('six-eyes'))section.append(mugenNode('p','home-muted','Дважды коснись стандартного портрета Годзё на главной или в календаре. На главной также работает Shift + ↑.'));
+  if(!mugenDiscovered('awakening'))section.append(mugenNode('p','home-muted','Удерживай стандартный портрет Сукуны на главной две секунды или нажми Shift + ↑ на карточке.'));
   if(!mugenDiscovered('dismantle'))section.append(mugenNode('p','home-muted','Проведи по диагонали по стандартному портрету Сукуны на главной или нажми Shift + ↓ на карточке.'));
   if(!mugenDiscovered('void'))section.append(mugenNode('p','home-muted','Удерживай знак бесконечности вверху экрана две секунды. Подойдёт любая тема.'));
   section.append(mugenNode('p','technique-paused','Пасхалки приостановлены. Проверь энергосбережение, свечение, анимации и переключатель «Пасхалки» в оформлении.'));
@@ -482,12 +484,12 @@ function mugenEffectsAllowed(a=storage.read()?.appearance||{}){
   document.documentElement.dataset.infinityPower!=='save'&&a.easter!==false&&
   a.motion!=='off'&&a.glow!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
-function mugenHold(target,play,duration=1000){
+function mugenHold(target,play,duration=1000,eligible=()=>true){
  let timer=null,origin=null,triggered=false;
  function cancel(){clearTimeout(timer);timer=null;origin=null}
  target.addEventListener('pointerdown',e=>{
   cancel();triggered=false;
-  if(!e.isPrimary||e.button!==0||!mugenEffectsAllowed())return;
+  if(!e.isPrimary||e.button!==0||!mugenEffectsAllowed()||!eligible(e))return;
   origin=[e.clientX,e.clientY];
   timer=setTimeout(()=>{
    cancel();
@@ -706,6 +708,7 @@ function mugenInfinityBarrier(hero,ring,next){
   if(!swiped){
    const dx=Math.abs(e.clientX-start.x),dy=Math.abs(e.clientY-start.y);
    if(dy>8&&dy>dx){start=null;return}
+   if(hero.dataset.gaze==='active'){start=null;return}
    if(hero.dataset.dismantle&&(hero.dataset.dismantle==='active'||dx<32||dy>=dx*.32))return;
    if(dx<12||dx<dy*1.25)return;
    if(!mugenEffectsAllowed()){start=null;return}
@@ -727,12 +730,73 @@ function mugenInfinityBarrier(hero,ring,next){
   setTimeout(()=>{if(scene===current)release()},1250);
  });
 }
+function mugenAlignPortrait(layer,img,width,height){
+ function align(){
+  const w=img.clientWidth,h=img.clientHeight;
+  const scale=Math.max(w/width,h/height);
+  const [px,py]=getComputedStyle(img).objectPosition.split(' ').map(v=>parseFloat(v)/100);
+  layer.style.width=width*scale+'px';
+  layer.style.height=height*scale+'px';
+  layer.style.left=img.offsetLeft+(w-width*scale)*px+'px';
+  layer.style.top=img.offsetTop+(h-height*scale)*py+'px';
+ }
+ align();
+ const observer=typeof ResizeObserver==='function'?new ResizeObserver(align):null;
+ observer?.observe(img);
+ return observer;
+}
+function mugenPortraitHit(img,e){
+ if(e.target.closest('.home-orbit,.today-next'))return false;
+ const r=img.getBoundingClientRect();
+ return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+}
+// Anchors in the original 736 × 736 MUGEN portrait.
+function mugenSukunaGazeLayer(){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 736 736');
+ svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('class','sukuna-gaze');
+ const eye=(x,y,angle,size)=>`<g transform="translate(${x} ${y}) rotate(${angle}) scale(${size})">
+  <ellipse rx="39" ry="15" fill="#ff0019" opacity=".8" style="filter:blur(10px)"/>
+  <path d="M-19 -4 Q0 -8 19 -4 Q0 16 -19 -4" fill="#fb1324" stroke="#600007" stroke-width="2"/>
+  <ellipse rx="11" ry="5" fill="#ff7951"/><ellipse rx="3" ry="5" fill="#450007"/>
+  <circle cx="-5" cy="-2" r="2" fill="white"/>
+ </g>`;
+ svg.innerHTML=`<g class="gaze-first">${eye(322,343,17,1)}${eye(492,351,-10,1)}</g>
+  <g class="gaze-second">${eye(284,359,43,.73)}${eye(532,363,-34,.73)}</g>
+  <path class="gaze-marks" fill="none" stroke="#ff4734" stroke-width="3" stroke-linecap="round"
+   d="M376 253 L373 288 385 298 388 313 M441 254 L439 293 423 303 420 317 M405 260 L406 284
+   M356 406 Q406 430 460 409 M263 389 L276 381 293 394 M519 397 L542 382 552 389
+   M353 526 L375 537 378 553 M445 528 L420 538 415 553 M387 545 L388 551 M401 545 L400 551"/>
+  <g class="gaze-embers" fill="#ff754d">${[[185,393],[214,449],[164,524],[256,557],[572,496],[614,401],[656,535],[551,580],[622,279],[141,344]]
+   .map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${2+i%3}"/>`).join('')}</g>`;
+ return svg;
+}
+function mugenSukunaGaze(hero,slot,img){
+ if(hero.dataset?.dismantle!=='ready')return;
+ function play(){
+  if(!hero.isConnected||hero.dataset.gaze==='active'||hero.dataset.dismantle==='active'||
+     hero.querySelector('.infinity-stream')||!mugenEffectsAllowed())return;
+  const layer=mugenSukunaGazeLayer();
+  const observer=mugenAlignPortrait(layer,img,736,736);
+  slot.append(layer);
+  hero.dataset.gaze='active';
+  mugenDiscover(mugenTechniques.find(t=>t.id==='awakening'));
+  setTimeout(()=>{
+   observer?.disconnect();layer.remove();delete hero.dataset.gaze;
+  },3000);
+ }
+ mugenHold(hero,play,2000,e=>mugenPortraitHit(img,e));
+ hero.addEventListener('keydown',e=>{
+  if(e.shiftKey&&e.key==='ArrowUp'&&!e.repeat&&mugenEffectsAllowed()){e.preventDefault();play()}
+ });
+}
 function mugenDismantle(hero,img){
  if(!hero.classList?.contains?.('today-hero')||!mugenEffectsAllowed())return;
  hero.dataset.dismantle='ready';
  let start=null,swiped=false;
  function play(){
-  if(!hero.isConnected||hero.dataset.dismantle==='active'||!mugenEffectsAllowed())return;
+  if(!hero.isConnected||hero.dataset.gaze==='active'||hero.dataset.dismantle==='active'||!mugenEffectsAllowed())return;
   const layer=mugenNode('span','dismantle-cuts');
   layer.setAttribute('aria-hidden','true');
   layer.style.height=hero.querySelector('.today-next').getBoundingClientRect().top-hero.getBoundingClientRect().top+'px';
@@ -744,9 +808,7 @@ function mugenDismantle(hero,img){
  }
  hero.addEventListener('pointerdown',e=>{
   start=null;swiped=false;
-  if(!e.isPrimary||e.button!==0||e.target.closest('.home-orbit,.today-next'))return;
-  const r=img.getBoundingClientRect();
-  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+  if(!e.isPrimary||e.button!==0||!mugenPortraitHit(img,e))return;
   start={id:e.pointerId,x:e.clientX,y:e.clientY};
  });
  function track(e){
@@ -797,18 +859,7 @@ function mugenSixEyes(hero,slot,img){
  function play(){
   if(active||!hero.isConnected||!mugenEffectsAllowed())return;
   const layer=mugenSixEyesLayer();
-  function align(){
-   const w=img.clientWidth,h=img.clientHeight;
-   const scale=Math.max(w/729,h/1200);
-   const [px,py]=getComputedStyle(img).objectPosition.split(' ').map(v=>parseFloat(v)/100);
-   layer.style.width=729*scale+'px';
-   layer.style.height=1200*scale+'px';
-   layer.style.left=img.offsetLeft+(w-729*scale)*px+'px';
-   layer.style.top=img.offsetTop+(h-1200*scale)*py+'px';
-  }
-  align();
-  const observer=typeof ResizeObserver==='function'?new ResizeObserver(align):null;
-  observer?.observe(img);
+  const observer=mugenAlignPortrait(layer,img,729,1200);
   active=true;
   slot.append(layer);
   hero.dataset.sixEyes='active';
@@ -1889,7 +1940,10 @@ function mugenDayArtwork(banner,phase,home=false,cache=null){
    slot.append(img);
    banner.classList.add('has-day-art');
    if(!home&&key==='ovulation')mugenResonance(slot);
-   if(bundled&&key==='period')mugenDismantle(banner,img);
+   if(bundled&&key==='period'){
+    mugenDismantle(banner,img);
+    mugenSukunaGaze(banner,slot,img);
+   }
    if(bundled&&key==='follicular')mugenSixEyes(banner,slot,img);
   };
   img.onerror=()=>{const wasLocal=!!url;release();if(wasLocal&&slot.isConnected)img.src=fallback};
