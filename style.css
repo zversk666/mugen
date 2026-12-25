@@ -1247,3 +1247,19 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
  .calendar-metrics{gap:8px}
  .calendar-metrics>div{flex-basis:7rem}
 }
+
+/* MUGEN 18.2 · Наблюдения по дням цикла */
+.calendar-patterns{
+ border-top:1px solid color-mix(in srgb,var(--rim) 28%,transparent);
+ background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent);
+ padding:0 14px;overflow-wrap:anywhere;line-height:1.45;font-size:15px
+}
+.calendar-patterns>summary{cursor:pointer;color:var(--rim);font-weight:600;min-height:44px;padding:13px 0}
+.calendar-patterns>summary::marker{font-size:12px}
+.calendar-patterns>p{margin:0;padding:0 0 14px;font-size:13px;color:#d9d8e6}
+.calendar-patterns>.pattern-group,.calendar-patterns>.pattern-line{margin-bottom:13px}
+.pattern-group>strong{display:block;color:var(--rim);font-size:13px;margin-bottom:3px}
+.pattern-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.pattern-line+.pattern-line{margin-top:5px}
+.pattern-line b{color:var(--rim);font-variant-numeric:tabular-nums}
+.pattern-line small{grid-column:1/-1;color:var(--rim);font-size:13px}

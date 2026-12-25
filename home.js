@@ -741,6 +741,97 @@ function calendarEntryPreview(entry,data){
  if(!preview.children.length)preview.append(mugenNode('span','home-muted','Запись без подробностей'));
  return preview;
 }
+// Compare like-numbered days only. Never count an unanswered field as a negative.
+function mugenDayPatterns(data,key,today){
+ const starts=mugenStarts(data,today).filter(start=>start<=key);
+ if(!starts.length)return null;
+ const entries=mugenEntries(data),last=starts.at(-1);
+ let offset=mugenOrdinal(key)-mugenOrdinal(last);
+ if(key>today){
+  const length=mugenForecast(data,today).length;
+  // Match the calendar's single projected cycle. Don't invent another start if overdue.
+  if(!Number.isInteger(length)||length<1||length>365||offset>=2*length||
+     mugenOrdinal(today)-mugenOrdinal(last)>=length)return null;
+  if(offset>=length)offset-=length;
+ }
+ const past=[];
+ for(let i=Math.max(0,starts.length-7);i<starts.length-1;i++){
+  const n=mugenOrdinal(starts[i])+offset;
+  if(n>=mugenOrdinal(starts[i+1]))continue;
+  const entry=entries[mugenDate(n)];
+  if(entry?.updatedAt)past.push(entry);
+ }
+ const selected=key<=today&&entries[key]?.updatedAt?entries[key]:null;
+ const symptoms=e=>Array.isArray(e?.symptoms)?e.symptoms:[];
+ function recurring(values,current){
+  const counts=new Map();
+  let total=0;
+  for(const entry of past){
+   const seen=new Set();
+   for(const name of values(entry)){
+    const id=mugenSymptomKey(name);
+    if(!id||seen.has(id))continue;
+    seen.add(id);
+    if(!counts.has(id))counts.set(id,{name:mugenSymptomName(name),count:0});
+    counts.get(id).count++;
+   }
+   if(seen.size)total++;
+  }
+  if(total<3)return null;
+  const now=new Set(values(current).map(mugenSymptomKey));
+  const items=[...counts.values()].filter(item=>item.count*2>=total)
+   .sort((a,b)=>b.count-a.count).slice(0,3)
+   .map(item=>({...item,match:now.has(mugenSymptomKey(item.name))}));
+  return {total,items};
+ }
+ const validPain=n=>Number.isInteger(n)&&n>=0&&n<=10;
+ const pain=past.map(e=>e.pain).filter(validPain).sort((a,b)=>a-b);
+ return {
+  day:offset+1,
+  symptoms:recurring(symptoms,selected),
+  mood:recurring(e=>[e?.mood],selected),
+  pain:pain.length>=3?{min:pain[0],max:pain.at(-1),total:pain.length,
+   current:validPain(selected?.pain)?selected.pain:null}:null
+ };
+}
+function calendarPatterns(patterns,future){
+ const {day,symptoms,mood,pain}=patterns;
+ const panel=mugenNode('details','calendar-patterns');
+ panel.setAttribute('aria-live','off');
+ const ready=!!(symptoms||mood||pain);
+ panel.open=ready;
+ const title=mugenNode('summary','',ready?'В прошлых циклах · день '+day:'Когда появятся наблюдения?');
+ panel.append(title);
+ if(!ready){
+  panel.append(mugenNode('p','','Для сравнения нужны отметки за '+day+'-й день хотя бы в трёх из шести последних завершённых циклов. Настроение, симптомы и боль считаются отдельно.'));
+  return panel;
+ }
+ if(future)panel.append(mugenNode('p','','День цикла рассчитан приблизительно. Самочувствие может отличаться.'));
+ function group(label,values){
+  if(!values)return;
+  const section=mugenNode('div','pattern-group');
+  section.append(mugenNode('strong','',label));
+  if(!values.items.length)section.append(mugenNode('span','','В записях нет частых повторов.'));
+  for(const item of values.items){
+   const line=mugenNode('div','pattern-line');
+   line.append(mugenNode('span','',item.name),mugenNode('b','',item.count+' из '+values.total));
+   if(item.match)line.append(mugenNode('small','','Совпадает с записью'));
+   section.append(line);
+  }
+  panel.append(section);
+ }
+ group('Симптомы',symptoms);
+ group('Настроение',mood);
+ if(pain){
+  const line=mugenNode('div','pattern-line');
+  const range=pain.min===pain.max?pain.min:pain.min+'–'+pain.max;
+  line.append(mugenNode('strong','','Боль · всего отметок '+pain.total),mugenNode('b','',range+'/10'));
+  if(pain.current!==null)line.append(mugenNode('small','','В выбранный день · '+pain.current+'/10'));
+  panel.append(line);
+ }
+ panel.append(mugenNode('p','','За последние 6 завершённых циклов. Показаны частые отметки (от половины ответов) и диапазон боли. Пропуски не учитываются.'));
+ return panel;
+}
 function renderMugenCalendar(root){
  const today=mugenDay(),data=storage.read()||{},info=mugenDayInfo(data,today);
  root.className='home-dashboard today-dashboard calendar-dashboard';
@@ -811,6 +902,8 @@ function renderMugenCalendar(root){
   },'calendar-open'));
   summary.replaceChildren(hero);
   if(key<=today&&v.logged)summary.append(calendarEntryPreview(mugenEntries(data)[key],data));
+  const patterns=mugenDayPatterns(data,key,today);
+  if(patterns)summary.append(calendarPatterns(patterns,key>today));
   if(changed&&summary.animate&&calendarMotion()){
    summary.animate([{opacity:.6,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
   }
