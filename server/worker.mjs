@@ -1,3 +1,4 @@
+import {manageSessions} from './sessions.mjs';
 import {unlink} from './links.mjs';
 import telegram from './telegram.mjs';
 import vk from './vk.mjs';
@@ -35,6 +36,7 @@ async function api(request, env, url) {
   if ((origin && origin !== url.origin) || (site && site !== 'same-origin' && site !== 'none')) {
     return json({error: 'origin_not_allowed'}, 403);
   }
+  if(url.pathname==='/api/sessions'||url.pathname==='/api/sessions/revoke')return manageSessions(request,env,url,json);
   const edit = /^\/api\/auth\/([a-z]+)\/(link|unlink)$/.exec(url.pathname);
   if (edit && PROVIDERS.includes(edit[1]) && url.origin===env.MUGEN_ORIGIN && url.protocol==='https:') {
     if(request.method!=='POST')return methodError('POST');
@@ -65,7 +67,7 @@ async function api(request, env, url) {
     await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
-    return json({ok: true, stage: '15.6', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
+    return json({ok: true, stage: '15.7', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
   }
   if (url.pathname === '/api/session') {
     if (request.method !== 'GET') return methodError('GET');

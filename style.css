@@ -278,3 +278,9 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .login-method .home-button{min-height:44px;width:auto;padding:8px 12px;font-size:.94rem}
 .login-method button:disabled{opacity:.55}
 .login-method form{margin:0}
+
+.session-panel{padding-bottom:16px}
+.session-item{display:grid;min-width:0;gap:4px;padding-block:12px;border-top:1px solid #ffffff20;overflow-wrap:anywhere}
+.session-item .home-muted{font-size:.875rem;line-height:1.45}
+.session-current{color:var(--accent);font-weight:600}
+.session-panel .home-button{white-space:normal;min-height:44px;line-height:1.3;margin-top:6px}
