@@ -43,18 +43,35 @@ class Element {
 }
 const tree=node=>[node,...(node.children||[]).flatMap(tree)];
 const original={onboardingComplete:true,theme:1,entries:{'2026-01-01':{note:'private-text'}}};
-function device(initial,existing,hash='',session=cookie){
+// Exercise the IndexedDB request lifecycle with structured-cloned Web Crypto keys.
+function keyDB(keys){
+ return {open(){
+  const req={result:{close(){},transaction(){
+   const tx={objectStore:()=>({
+    put(key,id){keys.set(id,structuredClone(key));return {}},
+    get(id){return {result:structuredClone(keys.get(id))}},
+    delete(id){keys.delete(id);return {}}
+   })};
+   queueMicrotask(()=>tx.oncomplete());
+   return tx;
+  }}};
+  queueMicrotask(()=>req.onsuccess());
+  return req;
+ }};
+}
+function device(initial,existing,hash='',session=cookie,keys,offline=false){
+ const badge=new Element('span');
  const store=new Map(existing),screen=new Element('main'),nav=new Element('nav'),root=new Element('html');
  root.dataset.mugenCloud='true';
  if(initial)store.set('mugen:v1',JSON.stringify(initial));
  const events={},requests=[];
  const localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
- const document={documentElement:root,createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t),
+ const document={getElementById:name=>name==='sync-status'?badge:null,documentElement:root,createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t),
   createTextNode:t=>({textContent:t}),querySelector:s=>s==='#screen'?screen:s==='#nav'?nav:new Element('meta'),
   addEventListener:(k,fn)=>events[k]=fn};
- const ctx=vm.createContext({document,window:{addEventListener:(k,fn)=>events[k]=fn},localStorage,
+ const ctx=vm.createContext({document,indexedDB:keys&&keyDB(keys),window:{addEventListener:(k,fn)=>events[k]=fn},localStorage,
   location:{hash,pathname:'/'},history:{replaceState(){ctx.location.hash=''}},session,navigator:{},crypto,console,TextEncoder,TextDecoder,AbortController,atob,btoa,
-  setTimeout,clearTimeout,queueMicrotask,confirm:()=>true,offline:false,
+  setTimeout,clearTimeout,queueMicrotask,confirm:()=>true,offline,
   fetch:async(path,options)=>{
    if(ctx.offline)throw Error('offline');
    requests.push([path,options.body]);
@@ -70,7 +87,7 @@ function device(initial,existing,hash='',session=cookie){
   await button.onclick();await delay(15);
  };
  const input=value=>{tree(screen).find(n=>n.attrs?.['aria-label']==='Ключ восстановления'||n.attrs?.['aria-label']==='Вставь сохранённый ключ').value=value};
- return {click,find,input,screen,store,events,ctx,requests,evaluate,local:()=>JSON.parse(localStorage.getItem('mugen:v1'))};
+ return {badge,click,find,input,screen,store,events,ctx,requests,evaluate,local:()=>JSON.parse(localStorage.getItem('mugen:v1'))};
 }
 const check='Проверить облачную копию',unlock='Разблокировать и включить синхронизацию';
 env.YANDEX_CLIENT_ID='testclient';
@@ -96,6 +113,61 @@ assert(!JSON.stringify(a.requests).includes(key));
 assert.match((await api()).headers.get('Cache-Control'),/no-store/);
 assert.equal((await (await api('GET',{'X-Mugen-Account':other},undefined,foreign)).json()).snapshot,null);
 assert.equal((await api('PUT',headers,JSON.stringify({...first,updated_at:undefined}))).status,409);
+const trust='Запомнить ключ на этом устройстве',forget='Забыть ключ на этом устройстве';
+const keys=new Map();
+await a.click(trust);
+assert(a.find('Браузер не сохранил ключ. Синхронизация доступна до закрытия страницы.'));
+assert(!a.store.has('mugen:trusted:v1'));
+a.ctx.indexedDB=keyDB(keys);
+a.ctx.confirm=()=>false;
+await a.click(trust);
+assert.equal(keys.size,0);
+a.ctx.confirm=()=>true;
+await a.click(trust);
+assert.equal(keys.size,1);
+const cached=[...keys.values()][0];
+assert.equal(cached.extractable,false);
+assert.equal(cached.algorithm.name,'AES-GCM');
+assert(!JSON.stringify([...a.store]).includes(key));
+const reopen=async(initial=original,session=cookie)=>{
+ const d=device(initial,a.store,'',session,new Map(keys));
+ await delay(50);return d;
+};
+const withoutStoredKey=device(original,a.store,'',cookie,new Map());
+await delay(50);
+assert(!withoutStoredKey.store.has('mugen:trusted:v1'));
+assert(withoutStoredKey.find(check));
+const offlineStart=device(original,a.store,'',cookie,new Map(keys),true);
+await delay(50);
+assert(offlineStart.store.has('mugen:trusted:v1'));
+assert.equal(offlineStart.badge.dataset.sync,'warn');
+assert.equal(offlineStart.requests.length,0);
+offlineStart.ctx.offline=false;
+offlineStart.events.online();await delay(50);
+assert.equal(offlineStart.badge.dataset.sync,'ok');
+assert.deepEqual(offlineStart.local(),original);
+const trusted=await reopen();
+assert.equal(trusted.badge.dataset.sync,'ok');
+assert(trusted.find(forget));
+assert(trusted.badge.textContent.includes('В облаке'));
+await trusted.click(forget);
+assert(!trusted.store.has('mugen:trusted:v1'));
+assert(trusted.find(check));
+assert.deepEqual(trusted.local(),original);
+const conflict=await reopen({...original,theme:2});
+assert(conflict.find('Восстановить из облака'));
+assert.equal(conflict.local().theme,2);
+assert.equal(conflict.badge.dataset.sync,'warn');
+const switched=await reopen(original,foreign);
+assert(!switched.store.has('mugen:trusted:v1'));
+assert(!switched.requests.some(([path])=>path==='/api/sync'));
+const logout=await reopen(original,await login(id));
+await logout.click('Выйти из аккаунта');
+assert(!logout.store.has('mugen:trusted:v1'));
+await a.click(forget);
+assert.equal(keys.size,0);
+await a.click(check);a.input(key);await a.click(unlock);
+assert.deepEqual(await snapshot(),first);
 const b=device();
 await delay(20);
 await b.click(check);
@@ -110,6 +182,7 @@ b.ctx.offline=true;
 b.evaluate('storage.write({...storage.read(),theme:3})');
 await delay(900);
 assert.deepEqual(await snapshot(),first);
+assert.equal(b.badge.dataset.sync,'warn');
 b.ctx.offline=false;b.events.online();await delay(50);
 const second=await snapshot();
 assert.notEqual(first.revision,second.revision);
@@ -148,4 +221,4 @@ await b.click('Удалить копию из облака');
 assert.equal(await snapshot(),null);
 assert.equal(b.local().theme,3);
 sqlite.close();
-console.log('PASS: encrypted sync via Worker, D1 adapter and two clients, opt-in, account isolation, restore, offline, conflict, pause and deletion.');
+console.log('PASS: encrypted sync, Worker/D1, opt-in, trusted keys, reload, unavailable key, offline startup, account isolation, restore, conflicts, pause and deletion.');

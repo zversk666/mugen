@@ -219,3 +219,9 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 .sync-panel textarea.sync-key{min-height:8em;user-select:text;-webkit-user-select:text}
 .sync-panel [role=status]:empty{display:none}
 .sync-panel .home-button{white-space:normal;overflow-wrap:anywhere}
+
+#sync-status[data-sync]:not([data-sync=""]){letter-spacing:.15px;line-height:1.45;font-size:12px}
+#sync-status[data-sync]:not([data-sync=""])::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:currentColor}
+#sync-status[data-sync=ok]{color:#87e6bf}
+#sync-status[data-sync=busy]{color:#b8d5ff}
+#sync-status[data-sync=warn]{color:#ffca87}

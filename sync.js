@@ -1,7 +1,129 @@
-// The recovery key lives only in this page. No key material in storage or URL.
+// Raw recovery text is never persisted. Trusted devices store a non-extractable CryptoKey.
 const mugenSync = (() => {
  const meta = 'mugen:sync:v1';
  let state, host, timer, pending=false;
+ // A single trusted account per browser. The marker contains no usable key.
+ const trust='mugen:trusted:v1';
+ function readJSON(name){
+  try{return JSON.parse(localStorage.getItem(name))}catch{return null}
+ }
+ function keyStore(action,slot,key){
+  return new Promise((resolve,reject)=>{
+   const open=indexedDB.open('mugen-sync-keys',1);
+   open.onupgradeneeded=()=>open.result.createObjectStore('keys');
+   open.onerror=()=>reject(open.error);
+   open.onblocked=()=>reject(Error('Хранилище занято. Закрой другие вкладки MUGEN.'));
+   open.onsuccess=()=>{
+    const db=open.result;
+    try{
+     const tx=db.transaction('keys',action==='get'?'readonly':'readwrite');
+     const store=tx.objectStore('keys');
+     const req=action==='put'?store.put(key,slot):store[action](slot);
+     tx.oncomplete=()=>resolve(req.result);
+     tx.onabort=()=>reject(tx.error||Error('Не удалось изменить ключ.'));
+    }catch(error){reject(error)}
+    finally{db.close()}
+   };
+  });
+ }
+ function badge(message='',tone=''){
+  const node=document.getElementById?.('sync-status');
+  if(!node)return;
+  node.textContent=message||'Личный календарь';
+  node.dataset.sync=tone;
+ }
+ function indicator(s){
+  if(!s)return badge();
+  if(s.mode==='compare')return badge('Копии различаются · Настройки','warn');
+  if(s.dirty)return badge('Изменения только на устройстве','warn');
+  if(s.error)return badge('Проверь синхронизацию в настройках','warn');
+  if(s.busy)return badge('Синхронизация…','busy');
+  if(s.mode==='active')return badge('В облаке · '+stamp(s.time),'ok');
+  if(s.time)return badge('Синхронизация выключена');
+  badge();
+ }
+ async function forget(){
+  const entry=readJSON(trust);
+  if(!entry)return;
+  localStorage.removeItem(trust);
+  if(entry.slot){
+   try{await keyStore('delete',entry.slot)}
+   catch{
+    // Keep auto-unlock disabled, but retain a deletion handle for a retry.
+    if(!readJSON(trust))localStorage.setItem(trust,JSON.stringify({...entry,disabled:true}));
+    throw Error('Автовход по ключу выключен. Не удалось удалить ключ. Повтори удаление.');
+   }
+  }
+ }
+ async function disable(){
+  stop();
+  try{await forget();return true}
+  catch{badge('Не удалось удалить ключ · Настройки','warn');return false}
+ }
+ async function saveKey(s){
+  if(!confirm('Запомнить ключ в этом браузере? Любой с доступом к устройству и сеансу сможет открыть копию. Сохрани ключ восстановления отдельно.'))return;
+  if(readJSON(trust))await forget();
+  const slot=crypto.randomUUID();
+  try{
+   await keyStore('put',slot,s.key);
+   const saved=await keyStore('get',slot);
+   if(saved?.extractable!==false||saved.algorithm?.name!=='AES-GCM')throw Error();
+   if(!current(s)){await keyStore('delete',slot);return}
+   localStorage.setItem(trust,JSON.stringify({id:s.id,slot}));
+   s.trusted=true;
+  }catch{
+   await keyStore('delete',slot).catch(()=>{});
+   throw Error('Браузер не сохранил ключ. Синхронизация доступна до закрытия страницы.');
+  }
+ }
+ function init(id){
+  stop();
+  const last=readJSON(meta);
+  state={id,mode:'locked',time:last?.id===id?last.time:null};
+  return state;
+ }
+ async function auto(s,entry){
+  if(entry.disabled||entry.id!==s.id||!entry.slot)return;
+  await run(s,async()=>{
+   let key;
+   try{key=await keyStore('get',entry.slot)}catch{}
+   if(!current(s)||readJSON(trust)?.slot!==entry.slot)return;
+   if(!key||key.extractable!==false||key.algorithm?.name!=='AES-GCM'){
+    await forget();
+    throw Error('Сохранённый ключ недоступен. Введи ключ восстановления заново.');
+   }
+   s.revision=null;s.key=key;s.trusted=true;s.automatic=true;
+   try{await check(s)}
+   catch(error){
+    if(s.mode==='locked')s.key=null;
+    throw error;
+   }finally{s.automatic=false}
+  });
+ }
+ let starting=false;
+ async function startup(){
+  const entry=readJSON(trust);
+  if(starting||state||!entry||entry.disabled||!entry.id)return;
+  starting=true;
+  badge('Проверяем аккаунт…','busy');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+   const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
+   if(!response.ok)throw Error();
+   const data=await response.json();
+   if(state||readJSON(trust)?.slot!==entry.slot)return;
+   if(typeof data.authenticated!=='boolean')throw Error();
+   if(!data.authenticated||data.account?.id!==entry.id){
+    await forget();
+    badge('Проверь вход в настройках','warn');
+    return;
+   }
+   if(!data.syncAvailable)throw Error();
+   await auto(init(entry.id),entry);
+  }catch{if(!state)badge('Только на устройстве · Проверь связь','warn')}
+  finally{clearTimeout(timeout);starting=false}
+ }
  const encode = text => new TextEncoder().encode(text);
  const current = s => state === s;
  const local = () => {
@@ -45,7 +167,7 @@ const mugenSync = (() => {
   state?.controller?.abort();
   state=null;
   host?.replaceChildren();
-  host=null;
+  host=null;badge();
  }
  async function request(s,method='GET',base,body){
   if(!current(s))throw Error('Синхронизация остановлена.');
@@ -59,6 +181,7 @@ const mugenSync = (() => {
     redirect:'error',signal:controller.signal,body:body?JSON.stringify(body):undefined});
    if(res.status===401||res.status===403){
     s.key=null;s.mode='expired';
+    if(current(s))await forget();
     throw Error('Аккаунт изменился или сеанс истёк. Проверь вход.');
    }
    if(res.status===409){
@@ -71,15 +194,17 @@ const mugenSync = (() => {
  }
  function remember(s,remote,hash){
   s.revision=remote.revision;
-  s.time=remote.updated_at;
+  s.time=remote.updated_at;s.dirty=false;
   s.hash=hash;
   s.remote=null;s.preview=null;s.draft=null;
   s.mode='active';
-  try{localStorage.setItem(meta,JSON.stringify({id:s.id,revision:s.revision,hash}))}catch{}
+  try{localStorage.setItem(meta,JSON.stringify({id:s.id,revision:s.revision,hash,time:s.time}))}catch{}
  }
  async function upload(s,base,text){
   const hash=await digest(text);
-  if(!current(s)||(s.mode==='active'&&hash===s.hash))return;
+  if(!current(s))return;
+  if(s.mode==='active'&&hash===s.hash){s.dirty=false;return}
+  s.dirty=true;
   const data=await seal(s.id,s.key,text);
   const saved=await request(s,'PUT',base,data);
   if(!current(s))return;
@@ -97,7 +222,7 @@ const mugenSync = (() => {
   let previous;
   try{previous=JSON.parse(localStorage.getItem(meta))}catch{}
   if(here && previous?.id===s.id && previous.revision===remote.revision && previous.hash===hash &&
-    confirm('В дневнике есть местные изменения. Загрузить их в этот аккаунт и включить автосохранение?')){
+    !s.automatic&&confirm('В дневнике есть местные изменения. Загрузить их в этот аккаунт и включить автосохранение?')){
    remember(s,remote,hash);
    await upload(s,remote.revision,here);
    return;
@@ -108,7 +233,8 @@ const mugenSync = (() => {
   const {snapshot}=await request(s);
   if(!current(s))return;
   if(!snapshot){
-   s.key=null;s.mode='empty';s.remote=null;s.revision=null;
+   s.key=null;s.mode='empty';s.remote=null;s.revision=null;s.time=null;
+   if(s.trusted){s.trusted=false;await forget()}
    return;
   }
   if(!s.key){s.mode='unlock';s.remote=snapshot;s.revision=null;return}
@@ -123,7 +249,7 @@ const mugenSync = (() => {
  }
  async function run(s,fn){
   if(!current(s)||s.busy)return;
-  s.busy=true;s.error='';render();
+  s.busy=true;s.error='';s.notice='';render();
   try{await fn(s)}
   catch(e){
    if(!current(s))return;
@@ -138,39 +264,62 @@ const mugenSync = (() => {
  function changed(){
   const s=state;
   if(s?.mode!=='active')return;
-  if(s.busy){pending=true;return}
+  s.dirty=true;
+  if(s.busy){pending=true;indicator(s);return}
   clearTimeout(timer);
   s.error='Есть изменения на устройстве. Ожидают отправки.';
   render();
   timer=setTimeout(()=>{if(s.mode==='active')run(s,x=>upload(x,x.revision,local()))},800);
  }
  function resume(){
+  if(!state){startup();return}
+  if(state.mode==='locked'&&!state.busy&&state.trusted){
+   const entry=readJSON(trust);
+   if(entry)auto(state,entry);
+   return;
+  }
   if(state?.mode==='active'&&!state.busy)run(state,check);
  }
  function mount(root,id){
   if(!id)return;
-  if(state?.id!==id){stop();state={id,mode:'locked'}}
+  const fresh=state?.id!==id||state?.mode==='expired';
+  if(fresh)init(id);
+  const entry=readJSON(trust);
+  if(entry&&entry.id!==id)forget().then(()=>{if(state?.id===id)render()}).catch(()=>{if(state?.id===id){state.error='Не удалось удалить прежний ключ. Повтори удаление.';render()}});
   host=mugenNode('div','home-form sync-panel');
   root.append(host);render();
+  if(state.mode==='locked'&&!state.busy&&entry?.id===id&&!entry.disabled)auto(state,entry);
  }
  function render(){
   const s=state;
+  indicator(s);
   if(!s||!host)return;
   host.replaceChildren(mugenNode('h3','','Зашифрованная синхронизация'));
   const note=text=>host.append(mugenNode('p','home-muted',text));
   const button=(label,fn)=>host.append(mugenButton(label,fn));
   const act=(label,fn)=>button(label,()=>run(s,fn));
-  const status=mugenNode('p','home-muted',s.busy?'Проверяем данные…':s.error);
+  const status=mugenNode('p','home-muted',s.busy?'Проверяем данные…':s.error||s.notice||'');
   status.setAttribute('role','status');
   host.append(status);
-  if(s.busy||s.mode==='expired')return;
-  const pause=()=>{
+  if(s.time)note('Последнее сохранение в облаке · '+stamp(s.time));
+  if(s.dirty)note('Есть изменения, которые ещё не сохранены в облаке.');
+  if(s.busy)return;
+  if(readJSON(trust)){
+   button('Забыть ключ на этом устройстве',async()=>{
+    if(!confirm('Удалить сохранённый ключ и остановить синхронизацию? Облачная копия останется.'))return;
+    const root=host.parentNode;
+    const ok=await disable();
+    if(root&&!state){mount(root,s.id);if(ok)state.notice='Ключ удалён. Для доступа потребуется ключ восстановления.';else state.error='Повтори удаление ключа.';render()}
+   });
+  }
+  if(s.mode==='expired')return;
+  const pause=async()=>{
    const root=host.parentNode;
-   stop();
-   if(root)mount(root,s.id);
+   await disable();
+   if(root&&!state)mount(root,s.id);
   };
   if(s.mode==='locked'){
-   note('Синхронизация выключена. Ключ нужен после каждого запуска. Фотографии из галереи остаются на устройстве.');
+   note('Синхронизация приостановлена. Фотографии из галереи остаются на устройстве.');
    act('Проверить облачную копию',check);
    return;
   }
@@ -201,6 +350,7 @@ const mugenSync = (() => {
     if(creating&&value!==s.draft)throw Error('Вставь сохранённый ключ целиком.');
     const key=await importKey(value);
     if(!current(s))return;
+    if(readJSON(trust)){await forget();if(!current(s))return;s.trusted=false}
     s.key=key;
     if(creating)await upload(s,'new',local());
     else await check(s);
@@ -227,7 +377,11 @@ const mugenSync = (() => {
    });
   }
   if(s.mode==='active'){
-   note('Автосохранение включено до закрытия страницы. Последняя запись в облаке · '+stamp(s.time));
+   if(s.trusted)note('Ключ сохранён в этом браузере. Выход или отключение синхронизации удалит его.');
+   else{
+    note('Автосохранение включено до закрытия страницы. Запоминай ключ только на личном устройстве.');
+    act('Запомнить ключ на этом устройстве',saveKey);
+   }
    act('Синхронизировать сейчас',check);
   }
   button(s.mode==='active'?'Выключить синхронизацию':'Отмена',pause);
@@ -237,7 +391,7 @@ const mugenSync = (() => {
     await request(s,'DELETE',s.mode==='active'?s.revision:s.remote.revision);
     if(!current(s))return;
     s.mode='empty';s.key=null;s.remote=null;
-    localStorage.removeItem(meta);
+    s.time=null;s.trusted=false;s.dirty=false;localStorage.removeItem(meta);await forget();
    });
   }
  }
@@ -247,15 +401,21 @@ const mugenSync = (() => {
    if(!state)return;
    const box=host, id=state.id;
    stop();
-   if(box){
+   if(box&&box.isConnected!==false){
     host=box;state={id,mode:'locked',error:'Синхронизация приостановлена. Проверь аккаунт и разблокируй копию заново.'};
     render();
-   }
+   }else badge('Синхронизация приостановлена · Настройки','warn');
   }
   window.addEventListener('pagehide',lock);
-  window.addEventListener('pageshow',resume);
+  window.addEventListener('pageshow',event=>{
+   if(event.persisted&&state?.mode==='locked'&&readJSON(trust)){
+    const panel=host;
+    stop();
+    startup().then(()=>{if(state&&panel?.isConnected){host=panel;render()}});
+   }else resume();
+  });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
-  window.addEventListener('storage',e=>{if(!e.key||e.key==='mugen:v1'||e.key===meta)lock()});
+  window.addEventListener('storage',e=>{if(!e.key||e.key==='mugen:v1'||e.key===meta||e.key===trust)lock()});
  }
- return {mount,stop,changed,active:()=>state?.mode==='active'};
+ return {mount,stop,disable,startup,changed,hasTrusted:()=>!!readJSON(trust),active:()=>state?.mode==='active'};
 })();
