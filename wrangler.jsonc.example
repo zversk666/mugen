@@ -1,6 +1,7 @@
 {
   "name": "mugen",
   "keep_vars": true,
+  "triggers": {"crons":["* * * * *"]},
   "main": "./server/worker.mjs",
   "compatibility_date": "2025-12-01",
   "workers_dev": true,
