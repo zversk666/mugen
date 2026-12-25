@@ -262,3 +262,8 @@ nav[hidden]{display:none}.onboarding{max-width:480px;margin:auto}.onboarding pro
 @media(max-width:360px){.profile-face{width:48px;height:48px}.profile-card{padding:12px 8px;gap:8px}}
 .settings-fold>.settings-group>.backup-panel{margin-top:0;padding-top:0;border:0}
 .profile-edit .home-field input{padding:12px;border:1px solid #ffffff30;border-radius:12px;color:inherit;background:#0002}
+
+.cloud-account .home-button.vk-signin{
+ background:#0068db;color:white;border:1px solid #ffffff24;
+ font-weight:600;min-height:48px;white-space:normal;
+}

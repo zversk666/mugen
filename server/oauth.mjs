@@ -69,8 +69,9 @@ export function oauth(config) {
       .replaceAll('+','-').replaceAll('/','_').replace(/=+$/, '');
     const params = new URLSearchParams({
       response_type:'code', client_id:config.clientId(env), redirect_uri:env.MUGEN_ORIGIN + callback,
-      scope:config.scope, state, code_challenge:challenge, code_challenge_method:'S256'
+      state, code_challenge:challenge, code_challenge_method:config.challengeMethod || 'S256'
     });
+    if(config.scope)params.set('scope',config.scope);
     return redirect(config.authorize + '?' + params, state + '.' + verifier);
   }
 
@@ -91,16 +92,23 @@ export function oauth(config) {
     if (params.getAll('code').length !== 1 || !code || code.length > 1024) return failed('code');
 
     try {
+      const extra = config.exchange(env, env.MUGEN_ORIGIN + callback, params, state);
+      if (!extra) return failed('device');
       const token = await provider(config.token, {
         method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded', Accept:'application/json'},
         body:new URLSearchParams({grant_type:'authorization_code', client_id:config.clientId(env),
-          code, code_verifier:verifier, ...config.exchange(env, env.MUGEN_ORIGIN + callback)}).toString()
+          code, code_verifier:verifier, ...extra}).toString()
       }, true);
       stage='profile';
-      const profile = await provider(config.userInfo, {
-        headers:{Authorization:config.scheme + ' ' + token.access_token}
-      });
-      const subject = config.subject(profile, env);
+      let subject;
+      if (config.tokenSubject) {
+        subject = config.tokenSubject(token, state);
+      } else {
+        const profile = await provider(config.userInfo, {
+          headers:{Authorization:config.scheme + ' ' + token.access_token}
+        });
+        subject = config.subject(profile, env);
+      }
       if (!subject) return failed('identity');
       stage='database';
       const id = await resolveVerifiedIdentity(env.DB, config.name, subject);
