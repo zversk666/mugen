@@ -501,6 +501,7 @@ if(i===0){
  const date=new Date().toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});
  const line=mugenNode('div','today-title');
  line.append(h,mugenNode('span','',date[0].toUpperCase()+date.slice(1)));screen.append(line);
+ if(typeof mugenReminders!=='undefined')mugenReminders.history?.(line,screen);
 }else if(i===1){
  const line=mugenNode('div','today-title calendar-title');
  line.append(h,mugenButton('Сегодня',calendarToday,'calendar-today'));

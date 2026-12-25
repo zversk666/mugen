@@ -398,5 +398,84 @@ const mugenReminders=(()=>{
  window.addEventListener('online',sync);
  window.addEventListener('pageshow',sync);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
- return {mount,sync};
+ // Read receipts have their own keys so marking a deleted item cannot restore its text.
+ let updateHistory;
+ const refreshHistory=()=>updateHistory?.();
+ navigator.serviceWorker?.addEventListener?.('message',e=>{
+  if(e.data==='mugen-history')refreshHistory();
+ });
+ window.addEventListener('pageshow',refreshHistory);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHistory()});
+ function history(line,root){
+  const box=node('section','push-log'),list=node('div','push-items');
+  const bell=button('',()=>{box.hidden=!box.hidden;bell.setAttribute('aria-expanded',String(!box.hidden));return refresh()},'push-bell');
+  const count=node('b'),notice=node('small','home-muted');
+  notice.setAttribute('role','status');
+  bell.setAttribute('aria-label','История уведомлений');
+  bell.setAttribute('aria-controls','push-history');bell.setAttribute('aria-expanded','false');
+  bell.append(count);count.hidden=true;
+  line.append(bell);
+  box.hidden=true;box.id='push-history';
+  box.append(node('h2','','История уведомлений'),node('small','home-muted','Только на этом устройстве. После выхода история остаётся здесь.'),notice,list);
+  root.append(box);
+  let revision=0,limit=20;
+  async function refresh(){
+   if(line.isConnected===false)return;
+   const version=++revision;
+   try{
+    const log=await caches.open('mugen-history-v1');
+    const keys=(await log.keys()).map(req=>req.url.split('/').slice(-2).join('/'));
+    const seen=new Set(keys.filter(k=>k.startsWith('seen/')).map(k=>k.slice(5)));
+    const ids=keys.filter(k=>k.startsWith('received/')).map(k=>k.slice(9)).sort().reverse();
+    if(version!==revision)return;
+    const unread=ids.filter(id=>!seen.has(id));
+    count.hidden=!unread.length;count.textContent=unread.length>99?'99+':String(unread.length);
+    bell.setAttribute('aria-label','История уведомлений. Непрочитанных '+unread.length);
+    notice.textContent='';
+    if(box.hidden){list.replaceChildren();return}
+    const rows=await Promise.all(ids.slice(0,limit).map(async id=>{
+     const response=await log.match('./received/'+id);
+     return response&&{id,...await response.json()};
+    }));
+    if(version!==revision)return;
+    const items=[];
+    function action(text,fn,cls=''){
+     return button(text,async()=>{
+      try{await fn();await refresh()}catch{notice.textContent='Не удалось изменить историю. Попробуй ещё раз.'}
+     },'push-action '+cls);
+    }
+    const mark=id=>log.put('./seen/'+id,new Response('1'));
+    const remove=id=>Promise.all([log.delete('./received/'+id),log.delete('./seen/'+id)]);
+    if(!ids.length)items.push(node('p','home-muted','Здесь появятся новые уведомления.'));
+    else{
+     const tools=node('div','push-tools');
+     if(unread.length)tools.append(action('Прочитать все',()=>Promise.all(unread.map(mark))));
+     tools.append(action('Очистить',async()=>{
+      if(confirm('Удалить все уведомления из истории на этом устройстве?'))
+       await Promise.all(keys.map(k=>log.delete('./'+k)));
+     },'push-delete'));
+     items.push(tools);
+    }
+    for(const row of rows.filter(Boolean)){
+     const item=node('article','push-entry'),copy=node('div','push-text');
+     const hero=Object.keys(mugenVoices).find(key=>mugenVoices[key][0]===row.sender);
+     if(['nanami','toji','geto'].includes(hero))item.append(node('span','push-face',mugenVoiceSymbols[hero]));
+     else{
+      const img=node('img','push-face');img.alt='';img.src=hero?mugenAvatarURL(hero):'./gojo-180.png';item.append(img);
+     }
+     const date=new Date(row.at).toLocaleString('ru-RU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+     copy.append(node('strong','',row.sender||'MUGEN'),node('small','home-muted',date),node('p','',row.body));
+     const controls=node('div','push-tools');
+     if(seen.has(row.id))controls.append(node('small','home-muted','Прочитано'));
+     else controls.append(action('Отметить прочитанным',()=>mark(row.id)));
+     controls.append(action('Удалить',()=>remove(row.id),'push-delete'));
+     item.append(copy,controls);items.push(item);
+    }
+    if(ids.length>limit)items.push(action('Показать ещё',()=>{limit+=20}));
+    list.replaceChildren(...items);
+   }catch{if(version===revision)notice.textContent='Не удалось открыть историю на этом устройстве.'}
+  }
+  updateHistory=refresh;refresh();
+ }
+ return {mount,sync,history};
 })();
