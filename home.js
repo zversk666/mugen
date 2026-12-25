@@ -514,53 +514,16 @@ function mugenUnlimitedVoid(logo){
  logo.tabIndex=0;
  logo.setAttribute('role','button');
  logo.setAttribute('aria-label','MUGEN. Удерживай логотип две секунды для открытия техники');
- let current=null,timeout=null;
- function allowed(){
-  return !document.hidden&&!document.body.dataset.curtain&&!document.querySelector('dialog[open]')&&
-   logo.isConnected&&mugenEffectsAllowed();
- }
- function finish(){
-  clearTimeout(timeout);
-  const scene=current;
-  current=null;
-  if(!scene)return;
-  if(scene.open)scene.close();
-  scene.remove();
- }
  function play(){
-  if(current||!allowed())return;
-  const scene=mugenNode('dialog','void-scene');
-  current=scene;
-  scene.setAttribute('aria-label','Необъятная пустота. Коснись экрана, чтобы закрыть');
-  const art=mugenNode('img','void-art');
-  art.alt='';art.draggable=false;
-  scene.append(art);
-  // Only a new tap can dismiss the scene, not the release of the original hold.
-  let touched=false;
-  scene.addEventListener('pointerdown',()=>{touched=true});
-  scene.addEventListener('click',e=>{if(touched||e.detail===0)finish()});
-  scene.addEventListener('cancel',e=>{e.preventDefault();finish()});
-  art.onerror=()=>{if(current===scene)finish()};
-  art.onload=()=>{
-   if(current!==scene)return;
-   if(!allowed())return finish();
-   clearTimeout(timeout);
-   document.body.append(scene);
-   scene.showModal();
-   timeout=setTimeout(finish,4000);
-   mugenDiscover(mugenTechniques.find(item=>item.id==='void'),scene);
-  };
-  timeout=setTimeout(finish,5000);
-  art.src='./assets/unlimited-void.webp';
+  mugenDomainVideo(logo,'void','./assets/unlimited-void.mp4','Необъятная пустота');
  }
  const cancel=mugenHold(logo,play,2000);
  logo.addEventListener('keydown',e=>{
   if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();play()}
  });
  logo.addEventListener('click',e=>{if(e.detail===0)play()});
- const reset=()=>{cancel();finish()};
- document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
- window.addEventListener('pagehide',reset);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
+ window.addEventListener('pagehide',cancel);
 }
 function mugenCycleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
@@ -857,13 +820,16 @@ function mugenSixEyesLayer(){
 }
 // A full blob keeps Safari's media range requests local even when offline.
 function mugenShrineScene(hero){
+ mugenDomainVideo(hero,'domain','./assets/sukuna-sign.mp4','Зловещее святилище');
+}
+function mugenDomainVideo(hero,id,src,title){
  function allowed(){
   return hero.isConnected&&!document.hidden&&!document.body.dataset.curtain&&mugenEffectsAllowed();
  }
  if(!allowed()||document.querySelector('dialog[open]'))return;
- const scene=mugenNode('dialog','shrine-scene');
- scene.setAttribute('aria-label','Зловещее святилище. Коснись экрана, чтобы закрыть');
- const video=mugenNode('video','shrine-sign');
+ const scene=mugenNode('dialog','domain-scene');
+ scene.setAttribute('aria-label',title+'. Коснись экрана, чтобы закрыть');
+ const video=mugenNode('video','domain-video');
  video.muted=true;video.playsInline=true;video.disablePictureInPicture=true;
  video.setAttribute('playsinline','');
  const controller=new AbortController();
@@ -880,10 +846,13 @@ function mugenShrineScene(hero){
   if(scene.open)scene.close();
   scene.remove();
   // Keep the entire clip unobstructed, including the final hand sign.
-  if(started)mugenDiscover(mugenTechniques.find(t=>t.id==='domain'));
+  if(started)mugenDiscover(mugenTechniques.find(t=>t.id===id));
  }
  function hide(){if(document.hidden)finish()}
- scene.addEventListener('click',finish);
+ // Releasing the logo after the two-second hold must not skip the video.
+ let canDismiss=id!=='void';
+ scene.addEventListener('pointerdown',()=>{canDismiss=true});
+ scene.addEventListener('click',e=>{if(canDismiss||e.detail===0)finish()});
  scene.addEventListener('cancel',e=>{e.preventDefault();finish()});
  scene.addEventListener('close',finish);
  scene.append(video);
@@ -899,7 +868,7 @@ function mugenShrineScene(hero){
   timer=setTimeout(finish,8500);
  };
  timer=setTimeout(finish,5000);
- fetch('./assets/sukuna-sign.mp4',{signal:controller.signal})
+ fetch(src,{signal:controller.signal})
   .then(response=>{if(!response.ok)throw Error();return response.blob()})
   .then(blob=>{
    if(closed||!allowed())return finish();
