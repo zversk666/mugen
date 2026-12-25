@@ -1,3 +1,4 @@
+import vk from './vk.mjs';
 import {sync,syncAvailable} from './sync.mjs';
 import google from './google.mjs';
 import yandex from './yandex.mjs';
@@ -19,7 +20,7 @@ const methodError = allowed => json({error: 'method_not_allowed'}, 405, {Allow: 
 
 
 async function api(request, env, url) {
-  const providers = [yandex, google].filter(p => p.enabled(env, url));
+  const providers = [yandex, google, vk].filter(p => p.enabled(env, url));
   const adapter = providers.find(p => url.pathname === p.callback || url.pathname === p.start);
   const localMode = {authenticated:false, availableProviders:providers.map(p => p.name), syncAvailable:false};
   // Only the callback may be a cross-site navigation. It validates state and PKCE.
@@ -44,7 +45,7 @@ async function api(request, env, url) {
     await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
-    return json({ok: true, stage: '15.3', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
+    return json({ok: true, stage: '15.4', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
   }
   if (url.pathname === '/api/session') {
     if (request.method !== 'GET') return methodError('GET');
