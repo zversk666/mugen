@@ -26,6 +26,11 @@ for(const asset of ['app.js','sync.js','home.js','passkey.js','pin.js','reminder
  cloud=cloud.replace('"'+asset+'"','"'+versioned+'"');
  sw=sw.replace("'./"+asset+"'","'./"+versioned+"'");
 }
+const icons=createHash('sha256');
+for(const file of files.filter(path=>path==='icon.svg'||path.endsWith('.png')).sort()){
+ icons.update(file).update(readFileSync(join(out,file)));
+}
+sw=sw.replace('mugen-icons-v1','mugen-icons-'+icons.digest('hex').slice(0,20));
 const media=createHash('sha256');
 for(const file of files.filter(path=>path.startsWith('assets/')).sort()){
  media.update(file).update(createHash('sha256').update(readFileSync(join(out,file))).digest());

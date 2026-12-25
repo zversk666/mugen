@@ -1,6 +1,7 @@
-const CACHE='mugen-shell-v22.7.1';
+const CACHE='mugen-shell-v22.8';
 // Cloudflare builds replace this suffix with a digest of the published media.
 const MEDIA_CACHE='mugen-media-v21.0';
+const ICON_CACHE='mugen-icons-v1';
 const SHELL=[
  './',
  './index.html',
@@ -11,8 +12,9 @@ const SHELL=[
  './passkey.js',
  './pin.js',
  './reminders.js',
- './manifest.webmanifest',
- './icon.svg','./gojo-180.png','./gojo-192.png','./gojo-512.png'
+ './manifest.webmanifest'
+];
+const ICONS=['./icon.svg','./gojo-180.png','./gojo-192.png','./gojo-512.png'
 ];
 const MEDIA=[
  './assets/shrine.webp',
@@ -41,17 +43,23 @@ const MEDIA=[
  './assets/day-art/nobara.webp',
  './assets/day-art/megumi.webp'
 ];
+async function installMissing(name,files){
+ const cache=await caches.open(name);
+ const stored=new Set((await cache.keys()).map(request=>request.url));
+ const missing=files.filter(path=>!stored.has(new URL(path,self.registration.scope).href));
+ if(missing.length)await cache.addAll(missing);
+}
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const shell=await caches.open(CACHE);
  await shell.addAll(SHELL);
- const media=await caches.open(MEDIA_CACHE);
- const stored=new Set((await media.keys()).map(request=>request.url));
- const missing=MEDIA.filter(path=>!stored.has(new URL(path,self.registration.scope).href));
- if(missing.length)await media.addAll(missing);
+ await Promise.all([installMissing(ICON_CACHE,ICONS),installMissing(MEDIA_CACHE,MEDIA.filter(p=>!p.endsWith('.mp4')))]);
+ // Do not compete with first-screen images for bandwidth.
+ await installMissing(MEDIA_CACHE,MEDIA.filter(p=>p.endsWith('.mp4')));
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const obsolete=(await caches.keys()).filter(name=>
   (name.startsWith('mugen-shell-')&&name!==CACHE)||
+  (name.startsWith('mugen-icons-')&&name!==ICON_CACHE)||
   (name.startsWith('mugen-media-')&&name!==MEDIA_CACHE));
  await Promise.all(obsolete.map(name=>caches.delete(name)));
 })()));
@@ -77,6 +85,7 @@ self.addEventListener('fetch',event=>{
  if(request.headers?.has('range'))return;
  if(!staticFiles){
   staticFiles=new Map();
+  for(const path of ICONS)staticFiles.set(new URL(path,self.registration.scope).href,ICON_CACHE);
   for(const path of MEDIA)staticFiles.set(new URL(path,self.registration.scope).href,MEDIA_CACHE);
   for(const path of SHELL)if(path.includes('?v='))staticFiles.set(new URL(path,self.registration.scope).href,CACHE);
  }

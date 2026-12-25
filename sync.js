@@ -133,12 +133,8 @@ const mugenSync = (() => {
   if(starting||state||!entry||entry.disabled||!entry.id)return;
   starting=true;
   badge('Проверяем аккаунт…','busy');
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),12000);
   try{
-   const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
-   if(!response.ok)throw Error();
-   const data=await response.json();
+   const data=await mugenRenderSession();
    if(state||readJSON(trust)?.slot!==entry.slot)return;
    if(typeof data.authenticated!=='boolean')throw Error();
    if(!data.authenticated||data.account?.id!==entry.id){
@@ -149,7 +145,7 @@ const mugenSync = (() => {
    if(!data.syncAvailable)throw Error();
    await auto(init(entry.id),entry);
   }catch{if(!state)badge('Только на устройстве · Проверь связь','warn')}
-  finally{clearTimeout(timeout);starting=false}
+  finally{starting=false}
  }
  const encode = text => new TextEncoder().encode(text);
  const current = s => state === s;

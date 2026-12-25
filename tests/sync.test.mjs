@@ -259,6 +259,17 @@ const reopen=async(initial=original,session=cookie)=>{
  const d=device(initial,a.store,'',session,new Map(keys));
  await delay(50);return d;
 };
+const boot=device(original,a.store,'',cookie,new Map(keys),false,false);
+await until(()=>boot.badge.dataset.sync==='ok');
+assert.equal(boot.requests.filter(([url])=>url==='/api/session').length,1);
+boot.ctx.document.hidden=true;
+boot.events.visibilitychange();
+assert.equal(boot.ctx.document.documentElement.dataset.paused,'true');
+assert.equal(boot.requests.filter(([url])=>url==='/api/session').length,1);
+boot.ctx.document.hidden=false;
+boot.events.visibilitychange();
+assert.equal(boot.ctx.document.documentElement.dataset.paused,undefined);
+assert.equal(boot.requests.filter(([url])=>url==='/api/session').length,2);
 const withoutStoredKey=device(original,a.store,'',cookie,new Map());
 await delay(50);
 assert(!withoutStoredKey.store.has('mugen:trusted:v1'));
@@ -334,7 +345,7 @@ await delay(900);
 assert.deepEqual(await snapshot(),second);
 // Reopening keeps local edits and the last acknowledgement but never the key.
 const c=device(a.local(),a.store);
-await delay(20);
+await until(()=>c.find(check));
 assert(!c.requests.some(([path])=>path==='/api/sync'));
 await c.click(check);c.input(key);await c.click(unlock);
 const third=await snapshot();
