@@ -1,3 +1,4 @@
+import {pushApi,dispatch} from './push.mjs';
 import {manageSessions} from './sessions.mjs';
 import {unlink} from './links.mjs';
 import telegram from './telegram.mjs';
@@ -37,6 +38,7 @@ async function api(request, env, url) {
     return json({error: 'origin_not_allowed'}, 403);
   }
   if(url.pathname==='/api/sessions'||url.pathname==='/api/sessions/revoke')return manageSessions(request,env,url,json);
+  if(url.pathname==='/api/push')return pushApi(request,env,url,json);
   const edit = /^\/api\/auth\/([a-z]+)\/(link|unlink)$/.exec(url.pathname);
   if (edit && PROVIDERS.includes(edit[1]) && url.origin===env.MUGEN_ORIGIN && url.protocol==='https:') {
     if(request.method!=='POST')return methodError('POST');
@@ -67,7 +69,7 @@ async function api(request, env, url) {
     await env.DB.prepare('SELECT 1 FROM accounts LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM identities LIMIT 1').first();
     await env.DB.prepare('SELECT 1 FROM sessions LIMIT 1').first();
-    return json({ok: true, stage: '15.9', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
+    return json({ok: true, stage: '16.0', authentication: providers.length ? 'configured' : 'not_configured', syncAvailable: await syncAvailable(env,url)});
   }
   if (url.pathname === '/api/session') {
     if (request.method !== 'GET') return methodError('GET');
@@ -85,6 +87,7 @@ async function api(request, env, url) {
   return json({error: 'not_found'}, 404);
 }
 export default {
+  async scheduled(event,env){await dispatch(env,event.scheduledTime)},
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);

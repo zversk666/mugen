@@ -40,7 +40,7 @@ assert.equal(await lookupSession(DB,request('/api/session',{Cookie:SESSION_COOKI
 assert.equal((await lookupSession(DB,request('/api/session',{Cookie:cookie}))).id,first);
 
 const health=await api('/api/health');
-assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'15.9',authentication:'not_configured',syncAvailable:false});
+assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,stage:'16.0',authentication:'not_configured',syncAvailable:false});
 assert.match(health.headers.get('Cache-Control'),/no-store/);
 assert.equal(health.headers.get('Access-Control-Allow-Origin'),null);
 const guest=await api('/api/session');
@@ -89,7 +89,7 @@ assert.equal(names.filter(n=>n.endsWith('.webp')).length,8);
 assert.match(readFileSync(new URL('../dist/index.html',import.meta.url),'utf8'),/data-mugen-cloud="true"/);
 const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
 const precache=readFileSync(new URL('../dist/sw.js',import.meta.url),'utf8');
-for(const asset of ['sync.js','app.js','style.css','home.js','passkey.js','pin.js']){
+for(const asset of ['sync.js','app.js','style.css','home.js','passkey.js','pin.js','reminders.js']){
  const ref=html.split('"').find(x=>x.startsWith(asset+'?v='));
  assert(ref && precache.includes("'./"+ref+"'"));
 }

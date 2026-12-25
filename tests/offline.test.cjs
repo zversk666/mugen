@@ -21,14 +21,14 @@ async function lifecycle(name){let result;listeners[name]({waitUntil:p=>{result=
 async function offlineFetch(relative,mode='same-origin'){let response;listeners.fetch({request:{url:key(relative),method:'GET',mode},respondWith:p=>{response=p}});return response;}
 (async()=>{
  await lifecycle('install');await lifecycle('activate');
- assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v15.9']);
+ assert.deepEqual([...stores.keys()],['unrelated-cache','mugen-shell-v16.0']);
  for(const [folder,names] of [['calendar',['sukuna','gojo','nobara','itadori']],['day-art',['sukuna','gojo','nobara','megumi']]])for(const name of names){
   const file='assets/'+folder+'/'+name+'.webp',response=await offlineFetch(file);
   assert(Buffer.isBuffer(response),file+' must be returned from cache');
   assert.equal(response.toString('ascii',0,4),'RIFF');assert.equal(response.toString('ascii',8,12),'WEBP');
   assert.deepEqual(response,fs.readFileSync(path.join(root,file)));
  }
- for(const name of ['index.html','app.js','sync.js','home.js','passkey.js','pin.js','style.css'])assert(Buffer.isBuffer(await offlineFetch(name)));
+ for(const name of ['index.html','app.js','sync.js','home.js','passkey.js','pin.js','reminders.js','style.css'])assert(Buffer.isBuffer(await offlineFetch(name)));
  assert.equal(await offlineFetch('/api/session'),undefined);assert.equal(await offlineFetch('/api/health','navigate'),undefined);
  assert.equal(await offlineFetch('/api/sync'),undefined);
  assert.equal(await offlineFetch('/api/auth/yandex/callback?code=test','navigate'),undefined);
