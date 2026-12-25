@@ -30,6 +30,7 @@ const accountMessages=new Map([
  ['#account-session','Не удалось сохранить сеанс на сервере MUGEN.']
 ]);
 const settingIcons={
+ 'Коллекция техник':'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z',
  'Способы входа':'M14 12a5 5 0 1 0-3-3L3 17v4h4v-3h3v-3z M17 7h.1',
  'Синхронизация и безопасность':'M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M8 12l3 3 5-6',
  'Блокировка экрана':'M6 10V8a6 6 0 0 1 12 0v2 M4 10h16v11H4Z M12 14v3',
@@ -174,7 +175,8 @@ function mugenSettings(card){
   themePanel(section);
   section.append(group('Эффекты и оформление',mugenAppearancePanel));
  });
- extras.append(group('Иллюстрации карточек дня',mugenArtSettings),
+ extras.append(group('Коллекция техник',mugenTechniquePanel),
+  group('Иллюстрации карточек дня',mugenArtSettings),
   group('Дневник',section=>section.append(
    group('Симптомы',mugenSymptomSettings),
    group('Настроения',mugenMoodSettings),
@@ -484,7 +486,7 @@ function themePanel(card){
   }
  };
  const text=mugenNode('span','','Энергосбережение');
- text.append(mugenNode('small','','Остановить фоновые анимации всех тем на этом устройстве.'));
+ text.append(mugenNode('small','','Остановить фоновые анимации и пасхалки всех тем на этом устройстве.'));
  power.append(text,check);
  card.append(gallery,dots,row,power,mugenFold('Другие темы',extra,selected>=5),status);
  refresh();

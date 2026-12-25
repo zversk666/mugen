@@ -1,6 +1,6 @@
 function mugenSukunaAwakening(){
- if(typeof window==='undefined'||typeof window.matchMedia!=='function')return;
- const a=storage.read()?.appearance||{};if(a.easter===false||a.motion==='off'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const a=storage.read()?.appearance||{};
+ if(!mugenEffectsAllowed(a))return;
  const target=document.querySelector('.home-feedback')||document.querySelector('.home-actions');if(!target||target.querySelector('.sukuna-awakening'))return;
  target.classList.add('sukuna-anchor');const effect=mugenNode('span','sukuna-awakening');effect.setAttribute('aria-hidden','true');effect.dataset.level=a.motion||'normal';
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 180 110');
@@ -417,49 +417,117 @@ function mugenObservationLabels(entry,catalog){
  }
  return group;
 }
+// Discovery is device-local. Only explicit ring gestures count, never diary events.
+const mugenTechniques=[
+ {id:'infinity',name:'Пурпурный',who:'Годзё',description:'Синий и красный сходятся в одну точку, и по кольцу расходится фиолетовая волна.'},
+ {id:'shrine',name:'Зловещее святилище',who:'Сукуна',description:'Внутри кольца раскрывается территория Сукуны.'},
+ {id:'shadows',name:'Сад химерных теней',who:'Мэгуми',description:'Из тёмной глади поднимаются тени сикигами.'},
+ {id:'resonance',name:'Резонанс',who:'Нобара',description:'Удар молотка по гвоздям вызывает волну проклятой энергии.'},
+ {id:'flash',name:'Чёрная вспышка',who:'Итадори',description:'От точки удара расходятся чёрные молнии.'},
+ {id:'love',name:'Истинная взаимная любовь',who:'Юта',description:'На мгновение открывается территория Юты.'}
+];
+const techniquePrefix='mugen:technique:v1:';
+const temporaryTechniques=new Set();
+function mugenDiscovered(id){
+ if(temporaryTechniques.has(id))return true;
+ try{return localStorage.getItem(techniquePrefix+id)==='1'}catch{return false}
+}
+function mugenDiscover(technique){
+ if(!technique||mugenDiscovered(technique.id))return;
+ try{localStorage.setItem(techniquePrefix+technique.id,'1')}
+ catch{temporaryTechniques.add(technique.id)}
+ const notice=mugenNode('div','technique-toast','Открыта техника «'+technique.name+'»');
+ notice.setAttribute('role','status');
+ screen.append(notice);
+ setTimeout(()=>notice.remove(),2800);
+}
+function mugenTechniquePanel(section){
+ const found=mugenTechniques.filter(t=>mugenDiscovered(t.id));
+ const count=mugenNode('strong','technique-count','Открыто '+found.length+' из '+mugenTechniques.length);
+ const meter=mugenNode('progress','stats-bar');
+ meter.max=mugenTechniques.length;meter.value=found.length;
+ meter.setAttribute('aria-label','Открытые техники');
+ section.append(count,meter);
+ if(found.length<mugenTechniques.length){
+  section.append(mugenNode('p','home-muted','Выбери тему персонажа и удерживай кольцо цикла на главной одну секунду. С клавиатуры нажми Shift + Enter на карточке. Тема Юты находится в разделе «Другие темы».'));
+  section.append(mugenNode('p','technique-paused','Пасхалки приостановлены. Проверь энергосбережение, свечение, анимации и переключатель «Пасхалки» в оформлении.'));
+  section.append(mugenNode('p','technique-reduced','На устройстве включено уменьшение движения. Пасхалки приостановлены.'));
+ }
+ const list=mugenNode('div','technique-list');
+ for(const item of mugenTechniques){
+  const unlocked=found.includes(item);
+  const card=mugenNode(unlocked?'details':'div','technique-card');
+  const label=mugenNode(unlocked?'summary':'div','technique-label');
+  const seal=mugenNode('span','technique-seal',unlocked?'✦':'?');
+  seal.setAttribute('aria-hidden','true');
+  label.append(seal,mugenNode('span','',item.who),mugenNode('strong','',unlocked?item.name:'Скрыто'));
+  card.append(label);
+  if(unlocked)card.append(mugenNode('p','home-muted',item.description));
+  list.append(card);
+ }
+ section.append(list,mugenNode('p','home-muted',temporaryTechniques.size?
+  'Часть открытий доступна только до перезагрузки. Браузер не смог сохранить их.':
+  'Коллекция хранится только в этом браузере. Очистка данных сайта сбросит прогресс.'));
+}
+function mugenEffectsAllowed(a=storage.read()?.appearance||{}){
+ return typeof window!=='undefined'&&typeof window.matchMedia==='function'&&
+  document.documentElement.dataset.infinityPower!=='save'&&a.easter!==false&&
+  a.motion!=='off'&&a.glow!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function mugenHold(target,play){
+ let timer=null,origin=null,triggered=false;
+ function cancel(){clearTimeout(timer);timer=null;origin=null}
+ target.addEventListener('pointerdown',e=>{
+  cancel();triggered=false;
+  if(!e.isPrimary||e.button!==0||!mugenEffectsAllowed())return;
+  origin=[e.clientX,e.clientY];
+  timer=setTimeout(()=>{
+   cancel();
+   if(target.isConnected&&!document.hidden&&mugenEffectsAllowed()){triggered=true;play()}
+  },1000);
+ });
+ target.addEventListener('pointermove',e=>{
+  if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel();
+ });
+ for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])target.addEventListener(name,cancel);
+ target.addEventListener('contextmenu',e=>{if(mugenEffectsAllowed())e.preventDefault()});
+ target.addEventListener('click',e=>{if(triggered&&e.detail!==0)e.preventDefault();triggered=false});
+}
 function mugenCycleRing(ring){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof ring.addEventListener!=='function')return;
  const root=document.documentElement;
- const shrine=root.dataset.shrine==='on';
- const shadows=root.dataset.shadows==='on';
- const resonance=root.dataset.resonance==='on';
- const flash=root.dataset.flash==='on';
- const love=root.dataset.love==='on';
- let timer=null,origin=null,active=false;
- const allowed=()=>{const a=storage.read()?.appearance||{};return (!(shrine||shadows||resonance||flash||love)||(root.dataset.infinityPower!=='save'&&a.glow!=='off'))&&a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
- const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
+ const technique=mugenTechniques.find(item=>root.dataset[item.id]==='on');
+ if(!technique)return;
+ const {id}=technique;
+ let active=false;
  function play(){
-  cancel();
-  if(active||!ring.isConnected||!allowed())return;
+  if(active||!ring.isConnected||!mugenEffectsAllowed())return;
   active=true;
-  if(flash){
+  mugenDiscover(technique);
+  if(id==='flash'){
    const impact=mugenFlashEffect(storage.read()?.appearance||{});
    ring.append(impact);
    setTimeout(()=>{impact.remove();active=false},750);
    return;
   }
-  if(resonance){
+  if(id==='resonance'){
    const hammer=mugenHammerEffect();
    ring.append(hammer);
    setTimeout(()=>{hammer.remove();active=false},1050);
    return;
   }
-  const effect=mugenNode('span',love?'love-domain':shadows?'shadow-garden':shrine?'shrine-domain':'hollow-purple');
+  const effect=mugenNode('span',id==='love'?'love-domain':id==='shadows'?'shadow-garden':id==='shrine'?'shrine-domain':'hollow-purple');
   effect.setAttribute('aria-hidden','true');
   effect.dataset.level=storage.read()?.appearance?.motion||'normal';
-  if(!shrine&&!shadows&&!love){
+  if(id==='infinity'){
    for(const cls of ['purple-blue','purple-red','purple-core','purple-wave'])effect.append(mugenNode('span',cls));
   }
   ring.append(effect);
   setTimeout(()=>{effect.remove();active=false},1550);
  }
- ring.addEventListener('pointerdown',e=>{cancel();if(!e.isPrimary||e.button!==0||!allowed())return;origin=[e.clientX,e.clientY];timer=setTimeout(play,1000)});
- ring.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel()});
- for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])ring.addEventListener(name,cancel);
- ring.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
- ring.addEventListener('click',e=>{if(active)e.preventDefault()});
- ring.title=love?'Удерживай для раскрытия территории «Истинная взаимная любовь»':flash?'Удерживай для Чёрной вспышки':resonance?'Удерживай для Резонанса':shadows?'Удерживай для раскрытия Сада химерных теней':shrine?'Удерживай для расширения территории':'Удерживай для Пурпурного';
- ring.mugenEffect=e=>{if(allowed()){e.preventDefault();play()}};
+ mugenHold(ring,play);
+ ring.title='Удерживай, чтобы активировать технику';
+ ring.mugenEffect=e=>{if(mugenEffectsAllowed()){e.preventDefault();play()}};
 }
 function mugenHomeFace(item){
  const base=mugenDefaultMoods.find(m=>m.name===item.name);
@@ -630,7 +698,8 @@ function renderMugenHome(root){
   root.append(more);
 }
 function mugenBlackFlash(data){
- const a=data?.appearance||{};if(a.easter===false||a.motion==='off'||typeof window==='undefined'||typeof document==='undefined'||typeof window.matchMedia!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const a=data?.appearance||{};
+ if(!mugenEffectsAllowed(a))return;
  const target=screen.querySelector('.home-feedback')||screen.querySelector('.home-button.primary');if(!target)return;
  const effect=mugenFlashEffect(a);
  target.classList.add('black-flash-anchor');target.append(effect);setTimeout(()=>{effect.remove();if(!target.querySelector('.black-flash'))target.classList.remove('black-flash-anchor')},750);
@@ -1120,21 +1189,16 @@ let statsMonths=3,statsTab=0;
 function mugenTenShadows(header){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof header.addEventListener!=='function')return;
  const title=header.querySelector('h2');if(!title)return;
- const allowed=()=>{const a=storage.read()?.appearance||{};return a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
- if(!allowed())return;
- let timer=null,origin=null,active=false;
- const cancel=()=>{clearTimeout(timer);timer=null;origin=null};
- function play(){cancel();if(active||!header.isConnected||!allowed())return;active=true;const effect=mugenNode('span','ten-shadows-effect');effect.setAttribute('aria-hidden','true');effect.dataset.level=storage.read()?.appearance?.motion||'normal';
+ if(!mugenEffectsAllowed())return;
+ let active=false;
+ function play(){if(active||!header.isConnected||!mugenEffectsAllowed())return;active=true;const effect=mugenNode('span','ten-shadows-effect');effect.setAttribute('aria-hidden','true');effect.dataset.level=storage.read()?.appearance?.motion||'normal';
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 300 140');
  const dog=(x,flip,fill,stroke,eye)=>'<g transform="translate('+x+' 0) scale('+flip+' 1)"><path d="M8 106 L18 84 8 68 0 52 15 62 26 78 43 65 58 62 68 45 67 19 82 37 95 17 96 48 109 59 121 62 117 71 103 76 94 72 83 89 87 108 78 108 71 90 55 88 47 108 38 108 40 85 29 90 23 108 Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5" stroke-linejoin="round"/><path d="M83 47 L92 53 83 58 76 53 Z" fill="#b53a55"/><path d="M97 57 L105 59 98 62 Z" fill="'+eye+'"/><path d="M67 65 L75 78 83 66" fill="none" stroke="'+stroke+'" opacity=".65"/></g>';
  svg.innerHTML='<ellipse class="shadow-pool" cx="150" cy="111" rx="136" ry="20" fill="#08050e" stroke="#9c70ed" stroke-width="2"/><g class="shadow-dogs">'+dog(13,1,'#e6e2ef','#b9a7e4','#45263f')+dog(287,-1,'#16111f','#9d83cb','#f5eaff')+'</g><g class="shadow-mist" fill="none" stroke="#9367df" stroke-width="2"><path d="M15 111 Q55 78 100 111 T185 111 T285 111"/><path d="M30 118 Q80 96 140 118 T270 118"/></g>';
  effect.append(svg);header.append(effect);setTimeout(()=>{effect.remove();active=false},1850)}
  title.tabIndex=0;title.setAttribute('role','button');title.setAttribute('aria-label',title.textContent+'. Десять теней. Удерживай для призыва.');
- title.addEventListener('pointerdown',e=>{cancel();if(!e.isPrimary||e.button!==0||!allowed())return;origin=[e.clientX,e.clientY];timer=setTimeout(play,1000)});
- title.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)cancel()});
- for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture','blur'])title.addEventListener(name,cancel);
- title.addEventListener('contextmenu',e=>{if(allowed())e.preventDefault()});
- title.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat&&allowed()){e.preventDefault();play()}});
+ mugenHold(title,play);
+ title.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat&&mugenEffectsAllowed()){e.preventDefault();play()}});
 }
 function statsDate(day,year=false){
  return new Date(day*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',...(year?{year:'numeric'}:{}),timeZone:'UTC'}).replace(/\s*г\.$/,'');
@@ -1472,11 +1536,10 @@ function mugenHammerEffect(){
 }
 function mugenResonance(slot){
  if(typeof window==='undefined'||typeof window.matchMedia!=='function'||typeof slot.addEventListener!=='function')return;
- const allowed=()=>{const a=storage.read()?.appearance||{};return a.easter!==false&&a.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches};
- if(!allowed())return;
+ if(!mugenEffectsAllowed())return;
  slot.tabIndex=0;slot.setAttribute('role','button');slot.setAttribute('aria-label','Иллюстрация Нобары. Активировать Резонанс.');
  let active=false;
- function play(){if(active||!slot.isConnected||!allowed())return;active=true;const effect=mugenHammerEffect();slot.append(effect);setTimeout(()=>{effect.remove();active=false},1050)}
+ function play(){if(active||!slot.isConnected||!mugenEffectsAllowed())return;active=true;const effect=mugenHammerEffect();slot.append(effect);setTimeout(()=>{effect.remove();active=false},1050)}
  slot.addEventListener('click',play);slot.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();play()}});
 }
 function mugenDayArtwork(banner,phase,home=false,cache=null){

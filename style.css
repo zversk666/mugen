@@ -1307,3 +1307,34 @@ main:has(.today-dashboard){padding:6px 12px calc(92px + env(safe-area-inset-bott
 .compare-readout{padding:10px 12px;border-radius:12px;background:#0002;gap:4px;font-size:14px;margin-top:8px}
 .compare-symptom{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;font-size:14px;align-items:center;padding:8px 0}
 .compare-symptom b{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* MUGEN 19.0 · Коллекция техник */
+.technique-count{color:var(--accent);font-size:17px}
+.technique-list{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.technique-card{
+ border:1px solid #ffffff1a;border-radius:14px;background:#ffffff05;
+ overflow-wrap:anywhere;min-width:0;color:#d4cbdf
+}
+details.technique-card{border-color:var(--settings-line);background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 12%,transparent),transparent);color:inherit}
+.technique-label{
+ display:grid;grid-template-columns:30px auto minmax(0,1fr);align-items:center;
+ gap:8px;min-height:50px;padding:8px 10px;list-style:none;font-size:14px
+}
+.technique-label::-webkit-details-marker{display:none}
+.technique-label strong{text-align:right;font-size:13px;font-weight:500}
+summary.technique-label{cursor:pointer;grid-template-columns:30px auto minmax(0,1fr) 12px}
+summary.technique-label::after{content:'';width:7px;height:7px;border:solid var(--accent);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+[open]>.technique-label::after{transform:rotate(225deg)}
+.technique-seal{display:grid;place-items:center;aspect-ratio:1;border:1px solid #ffffff38;border-radius:50%}
+summary.technique-label :is(strong,.technique-seal){color:var(--accent);border-color:currentColor}
+.technique-card .home-muted{font-size:14px;margin:0;padding:0 12px 12px}
+.technique-toast{
+ pointer-events:none;position:fixed;z-index:20;bottom:calc(94px + env(safe-area-inset-bottom));
+ left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;
+ background:var(--base);border:1px solid var(--accent);border-radius:16px;
+ padding:12px 16px;text-align:center;color:#fff;font-size:15px
+}
+.technique-paused,.technique-reduced{display:none;font-size:14px;color:var(--accent)}
+:root:is([data-infinity-power=save],[data-motion=off],[data-glow=off],[data-easter=false]) .technique-paused{display:block}
+@media(prefers-reduced-motion:reduce){.technique-reduced{display:block}}
+.home-orbit[title]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
