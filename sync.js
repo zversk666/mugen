@@ -480,9 +480,11 @@ const mugenSync = (() => {
    act('Восстановить из облака',async()=>{
     if(localLoss&&!confirm('В облачной копии отсутствуют местные данные · '+localLoss+'. Всё равно восстановить?'))return;
     if(!confirm('Заменить местный дневник и настройки облачной копией?'))return;
+    const panel=host,page=mugenPage;
     const {snapshot}=await request(s);
     const hash=await digest(s.preview);
     if(!current(s))return;
+    if(panel!==host||panel?.isConnected===false||page!==mugenPage)throw Error('Экран или данные изменились. Проверь черновик и сравни копии заново.');
     if(snapshot?.revision!==s.remote.revision||local()!==s.before)throw Error('Данные изменились. Отмени выбор и сравни заново.');
     applyCopy(s,snapshot,s.preview,hash,true);
    });

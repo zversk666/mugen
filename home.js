@@ -315,6 +315,10 @@ function mugenMoodSettings(root){
  }
  draw();root.append(panel);
 }
+// These buttons change the draft without emitting a native input event.
+function mugenDiaryChanged(){
+ if(typeof mugenEditing!=='undefined')mugenEditing=true;
+}
 function mugenMoodPicker(entry){
  const group=mugenNode('fieldset','mood-picker'),choices=mugenNode('div','mood-choices');
  let selected=typeof entry.mood==='string'?entry.mood:'';
@@ -323,14 +327,14 @@ function mugenMoodPicker(entry){
   choices.replaceChildren();const catalog=mugenMoodCatalog(storage.read()),visible=catalog.filter(item=>!item.hidden);
   if(selected&&!visible.some(item=>item.name===selected))visible.push(mugenMoodInfo(selected,catalog));
   for(const item of visible){
-   const b=mugenButton('',()=>{selected=selected===item.name?'':item.name;draw()},'day-chip mood-chip'+(item.hidden?' mood-previous':''));
+   const b=mugenButton('',()=>{mugenDiaryChanged();selected=selected===item.name?'':item.name;draw()},'day-chip mood-chip'+(item.hidden?' mood-previous':''));
    b.append(mugenMoodLabel(item));b.style.setProperty('--mood-color',item.color);
    b.setAttribute('aria-label',item.name+(item.hidden?' (из сохранённой записи)':''));
    b.setAttribute('aria-pressed',String(selected===item.name));choices.append(b);
   }
-  const clear=mugenButton('Не отмечено',()=>{selected='';draw()},'day-chip mood-clear');clear.setAttribute('aria-pressed',String(!selected));choices.append(clear);
+  const clear=mugenButton('Не отмечено',()=>{mugenDiaryChanged();selected='';draw()},'day-chip mood-clear');clear.setAttribute('aria-pressed',String(!selected));choices.append(clear);
  }
- const add=mugenNode('details','mood-add-details');add.append(mugenNode('summary','','+ Своё настроение'),mugenMoodAddControl(name=>{selected=name;draw();add.open=false}));group.append(add);draw();return {group,value:()=>selected};
+ const add=mugenNode('details','mood-add-details');add.append(mugenNode('summary','','+ Своё настроение'),mugenMoodAddControl(name=>{mugenDiaryChanged();selected=name;draw();add.open=false}));group.append(add);draw();return {group,value:()=>selected};
 }
 /* Optional observations are independent of cycle dates and symptom/mood records. */
 const mugenDefaultCategories=[
@@ -459,7 +463,7 @@ function mugenCategoryPicker(entry,data){
    if(current&&!options.includes(current))options.push(current);
    if(item.hidden)field.append(mugenNode('p','home-muted category-previous-note','Из сохранённой записи'));
    for(const value of options){
-    const previous=item.hidden||!item.options.includes(value),b=mugenButton(value,()=>{if(selected.get(item.name)===value)selected.delete(item.name);else selected.set(item.name,value);draw()},'day-chip category-choice'+(previous?' category-previous':''));
+    const previous=item.hidden||!item.options.includes(value),b=mugenButton(value,()=>{mugenDiaryChanged();if(selected.get(item.name)===value)selected.delete(item.name);else selected.set(item.name,value);draw()},'day-chip category-choice'+(previous?' category-previous':''));
     b.style.setProperty('--mood-color',item.color);b.setAttribute('aria-label',item.name+': '+value);b.setAttribute('aria-pressed',String(current===value));choices.append(b);
    }
    const clear=mugenButton('Не отмечено',()=>{selected.delete(item.name);draw()},'day-chip mood-clear');clear.setAttribute('aria-label','Не отмечено: '+item.name);clear.setAttribute('aria-pressed',String(!current));choices.append(clear);group.append(field);
@@ -1238,7 +1242,7 @@ function renderMugenDiary(root,today=mugenDay(),onSaved=null){
    const visible=mugenSymptomCatalog(storage.read()).filter(item=>!item.hidden).map(item=>item.name);
    for(const name of new Set([...visible,...selectedSymptoms])){
     const hidden=!visible.includes(name),chip=mugenButton(name,()=>{
-     if(selectedSymptoms.has(name))selectedSymptoms.delete(name);else selectedSymptoms.add(name);
+     mugenDiaryChanged();if(selectedSymptoms.has(name))selectedSymptoms.delete(name);else selectedSymptoms.add(name);
      if(hidden)drawSymptoms();else chip.setAttribute('aria-pressed',String(selectedSymptoms.has(name)));
     },'day-chip'+(hidden?' symptom-previous':''));
     chip.setAttribute('aria-pressed',String(selectedSymptoms.has(name)));
@@ -1247,14 +1251,24 @@ function renderMugenDiary(root,today=mugenDay(),onSaved=null){
    }
    if(!visible.length&&!selectedSymptoms.size)chips.append(mugenNode('p','home-muted','Все симптомы скрыты. Добавь свой или верни их в настройках.'));
   }
-  symptomGroup.append(mugenSymptomAddControl(name=>{selectedSymptoms.add(name);drawSymptoms()}));drawSymptoms();form.append(symptomGroup);
+  symptomGroup.append(mugenSymptomAddControl(name=>{mugenDiaryChanged();selectedSymptoms.add(name);drawSymptoms()}));drawSymptoms();form.append(symptomGroup);
   const observations=mugenCategoryPicker(entry,data);form.append(observations.group);
   const tagLabel=mugenNode('label','home-field','Теги через запятую'),tagInput=mugenNode('input');tagInput.type='text';tagInput.maxLength=240;tagInput.value=Array.isArray(entry.tags)?entry.tags.join(', '):'';tagLabel.append(tagInput);form.append(tagLabel);
   const noteLabel=mugenNode('label','home-field','Заметка');
   const note=mugenNode('textarea');note.rows=2;note.maxLength=4000;note.placeholder='Как ты себя сегодня чувствуешь?';note.value=typeof entry.note==='string'?entry.note:'';noteLabel.append(note);form.append(noteLabel);
   const submit=mugenNode('button','home-button primary',entry.updatedAt?'Обновить запись':'Сохранить запись');submit.type='submit';form.append(submit);
   const status=mugenNode('p','home-status',entry.updatedAt?'Запись сохранена.':'');status.setAttribute('role','status');form.append(status);
-  form.onsubmit=e=>{e.preventDefault();const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};const update={...old,flow:flow.value||null,mood:mood.value()||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),symptoms:[...selectedSymptoms],observations:observations.value(),tags:[...new Set(tagInput.value.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}submit.textContent='Обновить запись';status.textContent='✓ Запись сохранена.';if(onSaved)onSaved();mugenBlackFlash(fresh)};
+  let baseline=JSON.stringify(mugenEntries(data)[today]);
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const fresh=storage.read()||{},all=mugenEntries(fresh),old=all[today]||{};
+   if(JSON.stringify(all[today])!==baseline){
+    status.textContent='Запись изменилась в другой вкладке. Черновик остался в форме. Скопируй нужный текст и открой день заново.';
+    return;
+   }
+   const update={...old,flow:flow.value||null,mood:mood.value()||null,pain:pain.value===''?null:Number(pain.value),note:note.value.trim(),symptoms:[...selectedSymptoms],observations:observations.value(),tags:[...new Set(tagInput.value.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12),updatedAt:new Date().toISOString()};if(!storage.write({...fresh,entries:{...all,[today]:update}})){status.textContent='Не удалось сохранить запись.';return}
+   baseline=JSON.stringify(update);
+   submit.textContent='Обновить запись';status.textContent='✓ Запись сохранена.';if(onSaved)onSaved();mugenBlackFlash(fresh)};
   log.append(form);root.append(log);
 }
 function homeMessage(message,error=false){const e=mugenNode('p','home-feedback'+(error?' is-error':''),message);e.setAttribute('role','status');screen.prepend(e)}
@@ -1644,6 +1658,9 @@ function renderMugenDiaryHistory(root,heading){
    mugenButton('Удалить',()=>{
     if(!confirm('Удалить запись за '+mugenPretty(date)+'? Отметка начала менструации сохранится.'))return;
     const fresh=storage.read()||{},all={...mugenEntries(fresh)},old=all[date];
+    if(JSON.stringify(old)!==JSON.stringify(e)){
+     show(2);homeMessage('Запись изменилась. Проверь обновлённую версию перед удалением.',true);return;
+    }
     if(old?.periodStart)all[date]={periodStart:true};else delete all[date];
     if(storage.write({...fresh,entries:all}))show(2);else homeMessage('Не удалось удалить запись.',true);
    },'day-chip'));

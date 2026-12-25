@@ -280,7 +280,7 @@ assert(offlineStart.store.has('mugen:trusted:v1'));
 assert.equal(offlineStart.badge.dataset.sync,'warn');
 assert.equal(offlineStart.requests.length,0);
 offlineStart.ctx.offline=false;
-offlineStart.events.online();await delay(50);
+offlineStart.events.online();await until(()=>offlineStart.badge.dataset.sync==='ok');
 assert.equal(offlineStart.badge.dataset.sync,'ok');
 assert.deepEqual(offlineStart.local(),original);
 const trusted=await reopen();
@@ -366,7 +366,7 @@ assert.equal(b.local().theme,3);
 // Trusted browser pulls only when the acknowledged diary is unchanged.
 const historyButton='История облачных копий';
 const chrome=device(original,undefined,'',cookie,new Map());
-await delay(30);
+await until(()=>chrome.find(check));
 await chrome.click(check);await chrome.click('Создать ключ восстановления');
 const newKey=tree(chrome.screen).find(n=>n.tagName==='textarea').value;
 chrome.input(newKey);await chrome.click('Включить и отправить копию');
@@ -374,14 +374,23 @@ const chromeKeys=new Map();
 chrome.ctx.indexedDB=keyDB(chromeKeys);
 await chrome.click(trust);
 const safari=device(original);
-await delay(30);await safari.click(check);safari.input(newKey);await safari.click(unlock);
+await until(()=>safari.find(check));await safari.click(check);safari.input(newKey);await safari.click(unlock);
 const nextDiary={...original,periodStarts:['2026-01-01','2026-01-28'],lastStart:'2026-01-28',
  entries:{...original.entries,'2026-01-28':{note:'second-private-note'}}};
 safari.evaluate('storage.write('+JSON.stringify(nextDiary)+')');
 await safari.click('Синхронизировать сейчас');
 const updated=await snapshot();
+// A button-only draft must survive a trusted device's pending automatic pull.
+const editing=device(original,chrome.store,'',cookie,new Map(chromeKeys),false,false);
+editing.evaluate("diaryEditing='2026-01-01';show(2)");
+const draftMood=tree(editing.screen).find(n=>n.attrs?.['aria-label']==='Спокойное');
+draftMood.onclick();
+await until(()=>editing.badge.dataset.sync==='warn');
+assert.deepEqual(editing.local(),original);
+assert(tree(editing.screen).some(n=>n.attrs?.['aria-label']==='Спокойное'&&n.attrs['aria-pressed']==='true'));
+assert.deepEqual(await snapshot(),updated);
 const chromeAgain=device(original,chrome.store,'',cookie,new Map(chromeKeys));
-await delay(80);
+await until(()=>chromeAgain.badge.dataset.sync==='ok');
 assert.deepEqual(chromeAgain.local(),nextDiary);
 assert.deepEqual(await snapshot(),updated);
 // File export records its timestamp separately without dispatching a diary write.
@@ -398,9 +407,15 @@ assert.deepEqual(chromeAgain.local(),nextDiary);
 await delay(850);
 assert.deepEqual(await snapshot(),updated);
 const unsaved=device({...original,theme:5},chrome.store,'',cookie,new Map(chromeKeys));
-await delay(70);
+await until(()=>unsaved.find('Восстановить из облака'));
 assert(unsaved.find('Восстановить из облака'));
 assert.equal(unsaved.local().theme,5);
+// A delayed manual GET must not replace the editor opened during the request.
+const restoring=unsaved.click('Восстановить из облака');
+unsaved.evaluate("diaryEditing='2026-01-01';show(2)");
+await restoring;
+assert.equal(unsaved.local().theme,5);
+assert.equal(unsaved.evaluate('mugenPage'),2);
 assert.deepEqual(await snapshot(),updated);
 // An export prepared before a local edit must not be presented as current.
 const staleFile=device(original);

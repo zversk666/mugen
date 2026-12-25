@@ -424,6 +424,52 @@ vm.runInContext('show(1)',ctx);tree(screen).find(n=>n.className?.startsWith('cal
  ctx.localStorage=local;store=before;
  vm.runInContext('selected=storage.read().theme;apply();show(0)',ctx);
 }
+// A second tab can update a day while the editor is still open.
+{
+ const savedStore=store;store=structuredClone(store);
+ const date='2026-12-24';
+ store.entries={[date]:{updatedAt:'2026-12-24T11:00:00Z',note:'old'}};
+ const edit=()=>{
+  vm.runInContext("diaryEditing='2026-12-24';show(2)",ctx);
+  return tree(screen).find(n=>n.tagName==='form');
+ };
+ for(const selector of ['mood-chip','day-chip','category-choice']){
+  const editor=edit();
+  const chip=tree(editor).find(n=>selector==='day-chip'?n.textContent==='Усталость':n.className?.split(' ').includes(selector));
+  assert(chip);
+  chip.onclick();
+  assert.equal(vm.runInContext('mugenEditing',ctx),true,selector);
+ }
+ const editor=edit(),draft=tree(editor).find(n=>n.tagName==='textarea');
+ draft.value='draft';
+ store.entries[date].note='newer';
+ editor.onsubmit({preventDefault(){}});
+ assert.equal(store.entries[date].note,'newer');
+ assert.equal(draft.value,'draft');
+ assert(tree(editor).some(n=>n.textContent.includes('Запись изменилась')));
+ vm.runInContext('diaryEditing=null;show(2)',ctx);
+ openDiaryRecord();
+ const remove=tree(screen).find(n=>n.textContent==='Удалить');
+ store.entries[date].note='latest';
+ remove.onclick();
+ assert.equal(store.entries[date].note,'latest');
+ const nextEdit=edit();
+ const write=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=()=>{throw Error('quota')};
+ tree(nextEdit).find(n=>n.tagName==='textarea').value='retry';
+ nextEdit.onsubmit({preventDefault(){}});
+ assert.equal(store.entries[date].note,'latest');
+ assert.equal(tree(nextEdit).find(n=>n.tagName==='textarea').value,'retry');
+ assert(tree(nextEdit).some(n=>n.textContent==='Не удалось сохранить запись.'));
+ ctx.localStorage.setItem=write;
+ store.entries['2026-12-23']={note:'other day'};
+ tree(nextEdit).find(n=>n.tagName==='textarea').value='saved';
+ nextEdit.onsubmit({preventDefault(){}});
+ assert.equal(store.entries[date].note,'saved');
+ assert.equal(store.entries['2026-12-23'].note,'other day');
+ store=savedStore;
+}
+
 (async()=>{const snapshot=JSON.stringify(store);let p=await vm.runInContext(`(async()=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey('test_password_only',salt);const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(storage.read())));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted))})()`,ctx);assert.equal(p,snapshot);vm.runInContext('show(4)',ctx);assert(!tree(screen).some(n=>n.className==='settings-group cloud-account'));let calls=[];ctx.fetch=async (url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({authenticated:false,availableProviders:[]})}};doc.documentElement.dataset.mugenCloud='true';vm.runInContext('show(4)',ctx);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/session');assert.equal(calls[0][1].body,undefined);assert.equal(calls[0][1].cache,'no-store');assert(tree(screen).some(n=>n.textContent==='Сервер доступен. Продолжаем в локальном режиме.'));assert.equal(JSON.stringify(store),snapshot);
 const click=async label=>{tree(screen).find(n=>n.textContent===label).onclick();await new Promise(r=>setImmediate(r))};
 ctx.location={hostname:'zversk666.github.io'};
