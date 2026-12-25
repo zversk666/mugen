@@ -55,12 +55,16 @@ let signed=false;
 ctx.fetch=async(url,options)=>{
  assert.equal(options.body,undefined);
  if(url==='/api/logout'){assert.equal(options.method,'POST');signed=false}
- return {ok:true,json:async()=>({authenticated:signed,availableProviders:['yandex']})}
+ return {ok:true,json:async()=>({authenticated:signed,account:signed?{providers:['google']}:undefined,availableProviders:['yandex','google']})}
 };
 await click('Проверить подключение');
 assert(tree(screen).some(n=>n.action==='/api/auth/yandex/start'&&n.method==='post'));
+assert(tree(screen).some(n=>n.action==='/api/auth/google/start'&&n.method==='post'));
+assert(tree(screen).some(n=>n.textContent==='Войти с Google'));
 signed=true;
 await click('Проверить подключение');
+assert(tree(screen).some(n=>n.textContent.startsWith('Вход выполнен через Google.')));
+assert(!tree(screen).some(n=>n.action==='/api/auth/google/start'));
 await click('Выйти из аккаунта');
 assert(!signed);
 assert(tree(screen).some(n=>n.textContent==='Войти с Яндекс ID'));

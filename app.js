@@ -22,19 +22,30 @@ function mugenCloudAccountPanel(root){
    if(!response.ok)throw Error('unavailable');
    const data=await response.json();
    if(typeof data?.authenticated!=='boolean'||!Array.isArray(data.availableProviders))throw Error('invalid response');
+   const providers=[['yandex','Яндекс ID'],['google','Google']];
+   const available=providers.filter(([key])=>data.availableProviders.includes(key));
    if(data.authenticated){
-    status.textContent='Вход выполнен через Яндекс ID. Синхронизация отключена.';
+    const names=providers.filter(([key])=>data.account?.providers?.includes(key)).map(([,name])=>name);
+    status.textContent=(names.length===1?'Вход выполнен через '+names[0]:'Вход выполнен')+'. Синхронизация отключена.';
     actions.append(mugenButton('Выйти из аккаунта',()=>check('',true)));
-   }else if(data.availableProviders.includes('yandex')){
+   }else if(available.length){
     status.textContent=logout?'Выход выполнен. Записи остались на устройстве.':
      message==='#account-cancel'?'Вход отменён.':
      message?'Вход не завершён. Попробуй снова в том же браузере.':'Локальный режим';
-    const form=mugenNode('form','home-form');
-    form.method='post';form.action='/api/auth/yandex/start';
-    const button=mugenNode('button','home-button','Войти с Яндекс ID');
-    button.type='submit';
-    form.append(mugenNode('p','home-muted','При первом входе MUGEN создаст аккаунт и сохранит идентификатор Яндекса. Данные цикла Яндексу не передаются.'),button);
-    actions.append(form);
+    actions.append(mugenNode('p','home-muted','MUGEN сохранит только идентификатор для входа. Данные цикла останутся на устройстве.'));
+    if(available.length>1)actions.append(mugenNode('p','home-muted','Google и Яндекс ID создают отдельные аккаунты. Для повторного входа выбери прежний способ.'));
+    for(const [key,name] of available){
+     const form=mugenNode('form','home-form');
+     form.method='post';form.action='/api/auth/'+key+'/start';
+     const button=mugenNode('button','home-button','Войти с '+name);
+     button.type='submit';
+     if(key==='google'){
+      button.className+=' google-signin';
+      form.append(mugenNode('p','home-muted','При входе Google передаст адрес почты. MUGEN его не сохраняет.'));
+     }
+     form.append(button);
+     actions.append(form);
+    }
    }else status.textContent='Сервер доступен. Продолжаем в локальном режиме.';
   }catch{
    status.textContent=logout?'Не удалось подтвердить выход. Проверь подключение.':'Сервер недоступен. Дневник работает локально.';
