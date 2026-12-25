@@ -1187,6 +1187,163 @@ function statsChart(panel,cycles){
  scroll.append(plot);frame.append(axis,scroll);panel.append(frame,detail);
  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{scroll.scrollLeft=scroll.scrollWidth});
 }
+// Each range ends before the next recorded start. The current one stops at today.
+function comparisonCycles(data,today){
+ const entries=mugenEntries(data),cutoff=statsBoundary(today,6);
+ const starts=mugenStarts(data,today).map(mugenOrdinal).filter(n=>n>cutoff);
+ return starts.map((start,i)=>{
+  const current=i===starts.length-1,end=current?mugenOrdinal(today)+1:starts[i+1];
+  const periodEnd=mugenPeriodEnd(data,mugenDate(start),today);
+  const days=[],symptoms=new Map(),pain=[];
+  let logged=0;
+  for(let n=start;n<end;n++){
+   const entry=entries[mugenDate(n)];
+   if(!entry?.updatedAt){days.push(null);continue}
+   logged++;
+   const score=Number.isInteger(entry.pain)&&entry.pain>=0&&entry.pain<=10?entry.pain:null;
+   if(score!==null)pain.push(score);
+   days.push({pain:score,mood:mugenSymptomName(entry.mood)});
+   const seen=new Set();
+   for(const name of Array.isArray(entry.symptoms)?entry.symptoms:[]){
+    const id=mugenSymptomKey(name);
+    if(!id||seen.has(id))continue;
+    seen.add(id);
+    if(!symptoms.has(id))symptoms.set(id,{name:mugenSymptomName(name),count:0});
+    symptoms.get(id).count++;
+   }
+  }
+  return {start,current,days,logged,symptoms,period:periodEnd===null?null:periodEnd-start+1,
+   mean:pain.length?pain.reduce((a,b)=>a+b,0)/pain.length:null,painCount:pain.length};
+ });
+}
+function comparisonChart(panel,pair,catalog){
+ const fold=mugenNode('details','compare-fold');
+ fold.open=true;
+ fold.append(mugenNode('summary','','По дням цикла'));
+ const tabs=mugenNode('div','stats-controls'),plot=mugenNode('div','compare-plot');
+ const hint=mugenNode('p','home-muted'),readout=mugenNode('div','compare-readout');
+ readout.setAttribute('aria-live','polite');
+ const count=Math.max(...pair.map(c=>c.days.length));
+ let selected=0,mode='pain';
+ const buttons=['Боль','Настроение'].map((name,i)=>mugenButton(name,()=>{
+  mode=i?'mood':'pain';draw();
+ },'stats-option'));
+ tabs.append(...buttons);
+ function describe(c,i){
+  if(i>=c.days.length)return c.current?'День ещё не наступил':'Вне цикла';
+  const value=c.days[i]?.[mode];
+  const label=mode==='pain'?(value==null?'Нет отметки':value+'/10'):(value||'Нет отметки');
+  return statsDate(c.start+i)+' · '+label;
+ }
+ function choose(i){
+  plot.children[selected]?.setAttribute('aria-pressed','false');
+  selected=i;
+  plot.children[i].setAttribute('aria-pressed','true');
+  readout.replaceChildren(mugenNode('strong','',i+1+'-й день цикла'),
+   ...pair.map((c,k)=>mugenNode('span','',(k?'Б':'А')+' · '+describe(c,i))));
+ }
+ function draw(){
+  const pain=mode==='pain';
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===0?pain:!pain)));
+  hint.textContent=(pain?'Боль от 0 до 10. А слева, Б справа.':'Настроение. А сверху, Б снизу.')+' Листай и нажимай на день.';
+  const scroll=plot.scrollLeft;
+  plot.replaceChildren();
+  plot.dataset.mode=mode;
+  let first=-1;
+  for(let i=0;i<count;i++){
+   const button=mugenButton('',()=>choose(i),'compare-day');
+   button.setAttribute('aria-pressed','false');
+   button.setAttribute('aria-label',(i+1)+'-й день. А · '+describe(pair[0],i)+'. Б · '+describe(pair[1],i));
+   for(const c of pair){
+    const value=c.days[i]?.[mode],mark=mugenNode('span','compare-mark');
+    mark.setAttribute('aria-hidden','true');
+    if(i>=c.days.length)mark.textContent='×';
+    else if(value==null||value==='')mark.textContent='–';
+    else{
+     if(first<0)first=i;
+     if(pain)mark.style.setProperty('--score',value+'');
+     else mark.append(mugenMoodIcon(mugenMoodInfo(value,catalog)));
+    }
+    button.append(mark);
+   }
+   button.append(mugenNode('span','compare-index',String(i+1)));
+   plot.append(button);
+  }
+  if(first<0){
+   plot.replaceChildren();
+   hint.textContent=pain?'Пока нет отметок боли.':'Пока нет отметок настроения.';
+   readout.replaceChildren();
+  }else{
+   choose(selected);
+   plot.scrollLeft=scroll;
+   hint.textContent+=' Тире означает пропуск, × — день за пределами периода сравнения.';
+  }
+ }
+ fold.append(tabs,hint,plot,readout);
+ panel.append(fold);
+ draw();
+}
+function renderCycleComparison(panel,data,today,catalog){
+ const cycles=comparisonCycles(data,today);
+ if(cycles.length<2){
+  panel.append(mugenNode('p','home-muted','Для сравнения нужны две даты начала менструации за последние 6 месяцев.'));
+  return;
+ }
+ const pickers=mugenNode('div','compare-pickers'),result=mugenNode('div','compare-result');
+ const picks=['А','Б'].map((letter,i)=>{
+  const label=mugenNode('label','','Цикл '+letter),select=mugenNode('select');
+  for(let j=cycles.length-1;j>=0;j--){
+   const option=mugenNode('option','',mugenDate(cycles[j].start).split('-').reverse().join('.'));
+   option.value=String(j);select.append(option);
+  }
+  select.value=String(cycles.length-2+i);
+  select.onchange=draw;
+  label.append(select);pickers.append(label);
+  return select;
+ });
+ panel.append(mugenNode('p','home-muted','Выбери даты начала за последние 6 месяцев.'),pickers,result);
+ function draw(){
+  const pair=picks.map(p=>cycles[Number(p.value)]);
+  picks.forEach((p,i)=>{
+   for(const option of p.children)option.disabled=option.value===picks[1-i].value;
+  });
+  const table=mugenNode('table','compare-table');
+  function row(label,values,header=false){
+   const tr=mugenNode('tr'),name=mugenNode('th','',label);
+   name.setAttribute('scope',header?'col':'row');tr.append(name);
+   for(const value of values)tr.append(mugenNode(header?'th':'td','',value));
+   table.append(tr);
+  }
+  row('Показатель',['А','Б'],true);
+  row('Цикл',pair.map(c=>c.current?c.days.length+'-й день':c.days.length+' дн.'));
+  row('Менструация',pair.map(c=>c.period===null?'—':c.period+' дн.'));
+  row('Дни с записью',pair.map(c=>String(c.logged)));
+  row('Средняя боль',pair.map(c=>c.mean===null?'—':c.mean.toLocaleString('ru-RU',{maximumFractionDigits:1})+'/10'));
+  row('Отметки боли',pair.map(c=>String(c.painCount)));
+  result.replaceChildren(table);
+  if(pair.some(c=>c.current))result.append(mugenNode('p','home-muted','Цикл '+(pair[0].current?'А':'Б')+' ещё идёт. Показаны записи по сегодняшний день.'));
+  result.append(mugenNode('p','home-muted','Пропуски не входят в среднее. Длительность менструации видна после отметки окончания.'));
+  comparisonChart(result,pair,catalog);
+  const fold=mugenNode('details','compare-fold');
+  fold.append(mugenNode('summary','','Симптомы по циклам'));
+  const keys=[...new Set(pair.flatMap(c=>[...c.symptoms.keys()]))];
+  const shared=id=>pair.every(c=>c.symptoms.has(id));
+  keys.sort((a,b)=>Number(shared(b))-Number(shared(a)));
+  if(!keys.length)fold.append(mugenNode('p','home-muted','В этих циклах нет отмеченных симптомов.'));
+  else{
+   fold.append(mugenNode('p','home-muted','Число дней с отметкой. Сначала показаны симптомы, отмеченные в обоих циклах.'));
+   for(const id of keys){
+    const line=mugenNode('div','compare-symptom');
+    const items=pair.map(c=>c.symptoms.get(id));
+    line.append(mugenNode('span','',(items[0]||items[1]).name));
+    items.forEach((item,i)=>line.append(mugenNode('b','',(i?'Б ':'А ')+(item?.count??'—'))));
+    fold.append(line);
+   }
+  }
+  result.append(fold);
+ }
+ draw();
+}
 function renderMugenStatistics(root,heading){
  root.className='home-dashboard today-dashboard stats-dashboard';
  root.style.setProperty('--phase','var(--accent)');
@@ -1197,7 +1354,7 @@ function renderMugenStatistics(root,heading){
  const days=n=>n===null?'—':fmt(n)+' дн.';
  const range=period=>statsDate(period.begin,mugenDate(period.begin).slice(0,4)!==mugenDate(period.end).slice(0,4))+' — '+statsDate(period.end,true);
  const title=mugenNode('div','today-title stats-title');
- title.append(heading,mugenNode('span','',range(s)));root.append(title);
+ title.append(heading,mugenNode('span','',statsTab===5?'6 месяцев':range(s)));root.append(title);
  function controls(options,current,action,cls=''){
   const row=mugenNode('div','stats-controls'+cls);
   for(const [value,label] of options){
@@ -1207,8 +1364,8 @@ function renderMugenStatistics(root,heading){
   root.append(row);
  }
  
- controls([[1,'1 месяц'],[3,'3 месяца'],[6,'6 месяцев']],statsMonths,v=>statsMonths=v);
- controls([[0,'Обзор'],[1,'Циклы'],[2,'Симптомы'],[3,'Настроение'],[4,'Категории']],statsTab,v=>statsTab=v,' stats-tabs');
+ if(statsTab!==5)controls([[1,'1 месяц'],[3,'3 месяца'],[6,'6 месяцев']],statsMonths,v=>statsMonths=v);
+ controls([[0,'Обзор'],[1,'Циклы'],[2,'Симптомы'],[3,'Настроение'],[4,'Категории'],[5,'Сравнение']],statsTab,v=>statsTab=v,' stats-tabs');
  function section(label,tab,phase){
   const block=mugenNode('section','card stats-panel'+(phase?' stats-art':'')+(phase==='luteal'?' stats-header':''));
   if(tab!=null)block.append(mugenButton(label,()=>{statsTab=tab;show(3)},'stats-link'));
@@ -1269,6 +1426,7 @@ function renderMugenStatistics(root,heading){
    metric(summary,'Разброс длительности',Math.min(...lengths)+'–'+Math.max(...lengths)+' дн.');
   }
  }
+ if(statsTab===5)renderCycleComparison(section('Сравнение циклов'),data,today,moodCatalog);
  if(statsTab===1){
   const history=section('История циклов');
   for(const c of s.cycles.slice().reverse())metric(history,statsDate(c.start,true)+' — '+statsDate(c.end-1,true),days(c.length));
